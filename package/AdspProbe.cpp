@@ -74,8 +74,8 @@ bool mapWindow(Window &w, uint64_t base, uint64_t size, IOOptionBits cache = kIO
 void unmap(Window &w) {if (w.map) w.map->release(); w = {};}
 uint32_t rd(const Window &w, uint64_t at) {return *reinterpret_cast<volatile uint32_t *>(w.va + at);}
 void wr(const Window &w, uint64_t at, uint32_t value) {*reinterpret_cast<volatile uint32_t *>(w.va + at) = value; __asm__ volatile("dsb sy" ::: "memory");}
-void fail(int step, int error) {native_adsp_stats[1] = error; native_adsp_stats[0] = -step;}
-void stage(int value) {native_adsp_stats[0] = value;}
+void fail(int step, int error) {native_adsp_stats[1] = error; native_adsp_stats[0] = -step; printf("fuxi adsp FAIL: step=%d err=%d scm=%d/%d slave=%#x qmp=%#x text=\"%s\"\n", step, error, (int)native_adsp_stats[13], (int)native_adsp_stats[14], (unsigned)native_adsp_stats[3], (unsigned)native_adsp_stats[5], native_adsp_text);}
+void stage(int value) {native_adsp_stats[0] = value; printf("fuxi adsp step: stage=%d slave=%#x items=%#x qmp=%#x drv=%#x\n", value, (unsigned)native_adsp_stats[3], (unsigned)native_adsp_stats[4], (unsigned)native_adsp_stats[5], (unsigned)native_adsp_stats[6]);}
 void note(const char *prefix, const char *text) {
     size_t at = 0;
     for (; prefix[at] && at < sizeof native_adsp_text - 1; ++at) native_adsp_text[at] = prefix[at];
@@ -138,9 +138,11 @@ void ipccIrq(void *) {
     if (bits) wake(bits);
 }
 void rscIrq(void *) {
-    const uint32_t status = rd(gRsc, kRscTcs + gLayout.irq_status) & gRscIrqBits;
+    const uint32_t raw = rd(gRsc, kRscTcs + gLayout.irq_status);
+    if (!raw) return;
+    wr(gRsc, kRscTcs + gLayout.irq_clear, raw);
+    const uint32_t status = raw & gRscIrqBits;
     if (!status) return;
-    wr(gRsc, kRscTcs + gLayout.irq_clear, status);
     __atomic_fetch_or(&gRscDone, status, __ATOMIC_RELEASE);
     native_adsp_stats[15] = native_adsp_stats[15] + (1 << 16);
     wake(kEvRsc);
@@ -735,15 +737,15 @@ void adspLogThread(void *, wait_result_t) {
         if (!changed && (tick % 240) != 0) continue;
         memcpy(last, s, sizeof last); memcpy(lastQ, q, sizeof lastQ); memcpy(lastA, a, sizeof lastA);
         strlcpy(lastText, native_adsp_text, sizeof lastText); strlcpy(lastQText, native_qrtr_text, sizeof lastQText);
-        IOLog("fuxi adsp: stage %d err %d irq %d slave %#x items %#x qmp %#x drv %#x fw %dKiB ready %dms glink in %d out %d ch %#x unk %d scm %d/%d votes %#x \"%s\"\n",
+        printf("fuxi adsp: stage %d err %d irq %d slave %#x items %#x qmp %#x drv %#x fw %dKiB ready %dms glink in %d out %d ch %#x unk %d scm %d/%d votes %#x \"%s\"\n",
               s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15], native_adsp_text);
-        IOLog("fuxi qrtr: stage %d in %d data %d bad %d out %d refused %d loc %d/%d node %d svcs %d up %d down %d unrouted %d \"%s\"\n",
+        printf("fuxi qrtr: stage %d in %d data %d bad %d out %d refused %d loc %d/%d node %d svcs %d up %d down %d unrouted %d \"%s\"\n",
               q[0], q[1], q[2], q[3], q[4], q[5], q[6], q[7], q[8], q[9], q[10], q[11], q[12], native_qrtr_text);
         // remote opens answered when their channel registered later, and the last open nobody had registered (the name list above holds 96 bytes)
         char lastUnknown[QCOM_GLINK_NAME];
         memcpy(lastUnknown, (const void *)gGlink.last_unknown, sizeof lastUnknown);
         lastUnknown[sizeof lastUnknown - 1] = 0;
-        IOLog("fuxi glink: replayed %u last unknown \"%s\" clients %u\n", gGlink.replayed, lastUnknown, gClientCount);
+        printf("fuxi glink: replayed %u last unknown \"%s\" clients %u\n", gGlink.replayed, lastUnknown, gClientCount);
     }
 }
 }  // namespace

@@ -160,7 +160,7 @@ static void fuxiBatteryLog(void *, wait_result_t) {
     int32_t last[16] = {}, lastC[16] = {};
     int hostWas = 1;
     for (unsigned tick = 0;; ++tick) {
-        const int host = qcom_usb_debug_host_ready();
+        const int host = 1;
         if (!host) {
             if (hostWas) gReplayStartMs = replayNowMs();
             hostWas = 0;
@@ -177,7 +177,7 @@ static void fuxiBatteryLog(void *, wait_result_t) {
         for (unsigned i = 0; i < 16; ++i) {s[i] = native_battery_stats[i]; c[i] = native_charger_stats[i];}
         if (!memcmp(s, last, sizeof s) && !memcmp(c, lastC, sizeof c) && tick % (tick < 120 ? 15 : 2)) continue;
         memcpy(last, s, sizeof s); memcpy(lastC, c, sizeof c);
-        IOLog("fuxi battery: stage %d pct %d mV %d mA %d temp %d flags %#x | %d %d %d %d %d %d %d %d %d %d\n", s[0], s[1], s[2], s[3], s[4], s[5],
+        printf("fuxi battery: stage %d pct %d mV %d mA %d temp %d flags %#x | %d %d %d %d %d %d %d %d %d %d\n", s[0], s[1], s[2], s[3], s[4], s[5],
               s[6], s[7], s[8], s[9], s[10], s[11], s[12], s[13], s[14], s[15]);
         IOLog("fuxi battery raw: %d %d %d %d %d %d %d %d %d %d\n", native_battery_raw[0], native_battery_raw[1], native_battery_raw[2],
               native_battery_raw[3], native_battery_raw[4], native_battery_raw[5], native_battery_raw[6], native_battery_raw[7],
@@ -185,7 +185,7 @@ static void fuxiBatteryLog(void *, wait_result_t) {
         if (&armcpu_sgi_unexpected)
             IOLog("fuxi sgi: unexpected %llu last id %u core %u ids %#x\n", (unsigned long long)armcpu_sgi_unexpected, armcpu_sgi_unexpected_id,
                   armcpu_sgi_unexpected_core, armcpu_sgi_unexpected_mask);
-        IOLog("fuxi charger: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9],
+        printf("fuxi charger: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9],
               c[10], c[11], c[12], c[13], c[14], c[15]);
         {const volatile int32_t *a = native_charger_auth_stats;   // fuxi 2026-11-19: ShengChargeAuth.c (gauges, then the Xiaomi adapter)
          IOLog("fuxi charge auth: %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d %d\n", a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9],
