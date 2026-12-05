@@ -35,3 +35,10 @@ name = "ShengHidInput"
 kind = "refer"
 git = "https://github.com/UniXNU/ShengHidInput.git"
 commit = "114061452959a547aaa08f9ca5aa54033394ca2f"
+
+# Qualcomm WCN7850 Bluetooth over GENI UART for Apple's native stack (verified on 24A446).
+[[source]]
+name = "QcaBluetooth"
+kind = "refer"
+git = "https://github.com/UniXNU/QcaBluetooth.git"
+commit = "a47409377c4f150fa8a92e5c6199a1c9bb376e2b"

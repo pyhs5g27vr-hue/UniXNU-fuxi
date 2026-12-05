@@ -428,3 +428,14 @@
 // and ufsphy@1d80000 match sm8550.dtsi.
 &ufs { status = "okay"; };
 &ufsphy { status = "okay"; };
+
+/ {
+    bluetooth {
+        compatible = "qcom,wcn7850-bt";
+        device_type = "bluetooth";
+        unixnu,adt-name = "bluetooth";
+        transport-encoding = <1>;
+        transport-speed = <3200000>;
+        status = "okay";
+    };
+};

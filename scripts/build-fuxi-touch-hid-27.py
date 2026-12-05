@@ -166,6 +166,9 @@ def main():
     hid_refer = (ROOT / 'refer/IOHIDFamily').resolve()
     fts_refer = (ROOT / 'refer/FuxiFtsTouch').resolve()
     sheng_hid_refer = (ROOT / 'refer/ShengHidInput').resolve()
+    qbt_root = (ROOT / 'refer/QcaBluetooth').resolve()
+    require((qbt_root / 'include/qbt.h').is_file(), 'missing refer/QcaBluetooth')
+    run(['python3', qbt_root / 'tools/prepare-linux.py'])
     geni_spi_dir = (ROOT / 'drivers/QcomGeniSpi').resolve()
     for p, label in (
         (hid_refer / 'IOHIDFamily/IOHIDDevice.h', 'refer/IOHIDFamily'),
@@ -275,6 +278,16 @@ def main():
     bl_late = OUT / 'AppleARMBacklight.late.o'
     run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
          '--globalize-symbol=__GLOBAL__sub_I_AppleARMBacklight.cpp', OUT / 'AppleARMBacklight.o', bl_late])
+    bt_inc = [
+        '-I', pkg,
+        '-I', qbt_root / 'include',
+        '-I', qbt_root / 'src',
+        '-I', qbt_root / 'shim',
+        '-I', qbt_root / 'out/linux',
+        '-I', ROOT / 'kits/ArmSmmu4K',
+    ]
+    compile_from_record(cxx_rec, pkg / 'FuxiBluetooth.cpp', OUT / 'FuxiBluetooth.o', extra=bt_inc, is_cpp=True)
+    compile_from_record(cxx_rec, pkg / 'FuxiBtFirmware.cpp', OUT / 'FuxiBtFirmware.o', extra=bt_inc, is_cpp=True)
 
     c_objects = []
     for src in (
@@ -286,6 +299,20 @@ def main():
     ):
         dst = OUT / (src.stem + '.o')
         compile_from_record(c_rec, src, dst, extra=touch_inc, is_cpp=False)
+        c_objects.append(dst)
+    for src in (
+        qbt_root / 'src/qbt_core.c',
+        qbt_root / 'src/qbt_linux.c',
+        qbt_root / 'src/qbt_geni.c',
+        qbt_root / 'src/qbt_transport.c',
+        qbt_root / 'out/linux/btqca.c',
+        pkg / 'Sm8550GeniUart.c',
+        pkg / 'Sm8550Gcc.c',
+        pkg / 'Sm8550QupDma.c',
+        pkg / 'FuxiWcnPower.c',
+    ):
+        dst = OUT / (src.stem + '.bt.o')
+        compile_from_record(c_rec, src, dst, extra=[*bt_inc, '-Wno-sign-compare', '-Wno-unused-function'], is_cpp=False)
         c_objects.append(dst)
 
     archive = OUT / 'libFuxiTouchHid.a'
@@ -299,6 +326,8 @@ def main():
         OUT / 'FuxiButtons.o',
         OUT / 'BacklightProbe.o',
         bl_late,
+        OUT / 'FuxiBluetooth.o',
+        OUT / 'FuxiBtFirmware.o',
         *c_objects,
     ]
     run(['xcrun', 'ar', 'rcs', archive, *objects])
