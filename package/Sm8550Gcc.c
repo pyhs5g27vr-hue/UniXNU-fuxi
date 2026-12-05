@@ -3,7 +3,6 @@
 #include "Sm8550QupDma.h"
 #include <IOKit/IOLocks.h>
 static IOLock *gcc_lock;
-static IOLock *smmu_lock;
 static uint32_t uart14_initial_bus;
 static bool uart14_claimed;
 static IOLock *get_gcc_lock(void) {
@@ -15,16 +14,6 @@ static IOLock *get_gcc_lock(void) {
     }
     return lock;
 }
-bool sm8550_apps_smmu_lock(void) {
-    IOLock *lock=__atomic_load_n(&smmu_lock,__ATOMIC_ACQUIRE);
-    if(!lock) {
-        IOLock *candidate=IOLockAlloc();if(!candidate)return false;
-        if(__atomic_compare_exchange_n(&smmu_lock,&lock,candidate,false,__ATOMIC_ACQ_REL,__ATOMIC_ACQUIRE))lock=candidate;
-        else IOLockFree(candidate);
-    }
-    IOLockLock(lock);return true;
-}
-void sm8550_apps_smmu_unlock(void) {IOLockUnlock(smmu_lock);}
 bool sm8550_gcc_update32(volatile uint32_t *reg,uint32_t clear,uint32_t set) {
     if(!reg)return false;
     IOLock *lock=get_gcc_lock();if(!lock)return false;
