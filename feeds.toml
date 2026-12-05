@@ -42,3 +42,10 @@ name = "QcaBluetooth"
 kind = "refer"
 git = "https://github.com/UniXNU/QcaBluetooth.git"
 commit = "a47409377c4f150fa8a92e5c6199a1c9bb376e2b"
+
+# Qualcomm WCN7850 Wi-Fi in-kernel station runtime (f6bf561 legacy runtime for en0 / Apple80211).
+[[source]]
+name = "Ath12kWifiLegacy"
+kind = "refer"
+git = "https://github.com/UniXNU/Ath12kWifi.git"
+commit = "f6bf561f92cc42761bdd417fce1d53fe1db9477c"

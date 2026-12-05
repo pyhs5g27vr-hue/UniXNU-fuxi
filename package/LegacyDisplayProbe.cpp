@@ -39,6 +39,7 @@ extern "C" void fuxi_hwdt_start_early(void);
 extern "C" void sheng_backlight_probe(void);
 extern "C" void fuxi_buttons_probe(void);
 extern "C" void sheng_bluetooth_probe(void);
+extern "C" void fuxi_wifi_link_probe(void);
 extern "C" volatile uint32_t native_gpu_power_stage, native_gpu_metal_stage, native_gpu_probe_done;
 extern "C" int32_t native_gpu_zap[8];
 extern "C" volatile int native_gpu_addon_stage, native_gpu_addon_status;
@@ -807,6 +808,7 @@ void native_legacy_display_late_probe(void) {
                         sheng_backlight_probe();
                         fuxi_buttons_probe();
                         sheng_bluetooth_probe();
+                        fuxi_wifi_link_probe();
                         return;
                     }
                 }

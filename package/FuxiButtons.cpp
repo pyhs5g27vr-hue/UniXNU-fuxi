@@ -166,20 +166,10 @@ bool setup(){
  if(gPon<0||gGpio<0){fail(4,-2);return false;}
  // Configure only our interrupt type/polarity/latch registers. Do not enable
  // or reroute an IRQ: latch polling needs no PDC/GIC ownership transfer.
- if(mapWindow(gChn,0xc500000,(uint64_t)BR_CHNL_APID_STRIDE*count)){
-  int rc=0;fuxi_spmi_lock();
-  for(unsigned key=0;key<2 && !rc;++key){
-   int apid=key?gGpio:gPon;uint8_t bits=key?1:0xc0;
-   for(uint8_t reg=0x11;reg<=0x13 && !rc;++reg){uint8_t v=0;rc=br_read8(gObs.va,&gArb,apid,reg,&v);
-    if(!rc)rc=br_write8(gChn.va,apid,reg,(uint8_t)(v|bits));}
-   if(!rc)rc=br_write8(gChn.va,apid,0x14,bits);
-  }
-  fuxi_spmi_unlock();gEdgeLatch=rc==0;
-  IOLog("[FuxiButtons] edge latch setup rc=%d active=%u (no IRQ enable/routing writes)\n",rc,gEdgeLatch?1u:0u);
- }
+ // iOS 27: pure read-only SPMI observer polling (avoid PMK8550 PON register writes and backwards RTC jump)
+ gEdgeLatch=false;
  fuxi_buttons_stats[0]=3;
- IOLog("[FuxiButtons] ready mode=edge-poll2ms version=%x apids=%u pon=%d gpio=%d\n",version,count,gPon,gGpio);
- readRtc(count);
+ IOLog("[FuxiButtons] ready mode=ro-poll2ms version=%x apids=%u pon=%d gpio=%d\n",version,count,gPon,gGpio);
  return true;
 }
 void buttonsThread(void *,wait_result_t){

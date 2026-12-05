@@ -172,6 +172,8 @@ def main():
     qbt_root = (ROOT / 'refer/QcaBluetooth').resolve()
     require((qbt_root / 'include/qbt.h').is_file(), 'missing refer/QcaBluetooth')
     run(['python3', qbt_root / 'tools/prepare-linux.py'])
+    wifi_module = (ROOT / 'refer/Ath12kWifiLegacy').resolve()
+    require((wifi_module / 'include/nw_abi.h').is_file(), 'missing refer/Ath12kWifiLegacy')
     geni_spi_dir = (ROOT / 'drivers/QcomGeniSpi').resolve()
     for p, label in (
         (hid_refer / 'IOHIDFamily/IOHIDDevice.h', 'refer/IOHIDFamily'),
@@ -291,6 +293,25 @@ def main():
     ]
     compile_from_record(cxx_rec, pkg / 'FuxiBluetooth.cpp', OUT / 'FuxiBluetooth.o', extra=bt_inc, is_cpp=True)
     compile_from_record(cxx_rec, pkg / 'FuxiBtFirmware.cpp', OUT / 'FuxiBtFirmware.o', extra=bt_inc, is_cpp=True)
+    wifi_inc = ['-I', pkg, '-I', wifi_module / 'include', '-I', ROOT / 'kits/ArmSmmu4K']
+    wifi_objs = []
+    for name in ('FuxiWifiProbe.cpp', 'FuxiWifiLink.cpp', 'FuxiWifiMhi.cpp', 'FuxiWifiNw21.cpp', 'FuxiWifiFwPart.cpp', 'FuxiWifiNet.cpp'):
+        dst = OUT / (Path(name).stem + '.wifi.o')
+        compile_from_record(cxx_rec, pkg / name, dst, extra=wifi_inc, is_cpp=True, werror=False)
+        if name == 'FuxiWifiNet.cpp':
+            late = OUT / 'FuxiWifiNet.late.o'
+            run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+                 '--globalize-symbol=__GLOBAL__sub_I_FuxiWifiNet.cpp', dst, late])
+            dst = late
+        wifi_objs.append(dst)
+    mhi_dst = OUT / 'MhiBoot.wifi.o'
+    compile_from_record(c_rec, pkg / 'MhiBoot.c', mhi_dst, extra=wifi_inc, is_cpp=False, werror=False)
+    wifi_objs.append(mhi_dst)
+    wifi_clang = cxx_rec['arguments'][0]
+    wifi_out = run(['python3', DEVICE / 'scripts/build-native-wifi-27.py', wifi_module, OUT / 'ath12k-wifi-legacy', wifi_clang], text=True)
+    wifi_mod_objs = [Path(line.split(' ', 1)[1]) for line in wifi_out.splitlines() if line.startswith('OBJ ')]
+    require(len(wifi_mod_objs) >= 50, f'Ath12kWifiLegacy expected >=50 objects, got {len(wifi_mod_objs)}')
+    wifi_objs.extend(wifi_mod_objs)
 
     c_objects = []
     for src in (
@@ -331,6 +352,7 @@ def main():
         bl_late,
         OUT / 'FuxiBluetooth.o',
         OUT / 'FuxiBtFirmware.o',
+        *wifi_objs,
         *c_objects,
     ]
     run(['xcrun', 'ar', 'rcs', archive, *objects])

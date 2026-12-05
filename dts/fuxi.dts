@@ -439,3 +439,12 @@
         status = "okay";
     };
 };
+
+/ {
+    wlan {
+        compatible = "qcom,wcn7850";
+        device_type = "wlan";
+        unixnu,adt-name = "wlan";
+        status = "okay";
+    };
+};

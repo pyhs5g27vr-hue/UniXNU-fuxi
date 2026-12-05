@@ -145,11 +145,10 @@ static void fuxi_hwdt_tick(timer_call_param_t p0, timer_call_param_t p1) {
 
 static void fuxi_hwdt_start(void) {
   static int started;
-  unsigned secs = 32;
+  unsigned secs = 0;
   if (started) return;
   started = 1;
-  (void)PE_parse_boot_argn("fuxi-hwdt", &secs, sizeof(secs));
-  if (secs < 5) return;
+  if (!PE_parse_boot_argn("fuxi-hwdt", &secs, sizeof(secs)) || secs < 5) return;
   if (secs > 32) secs = 32;   // Gunyah reserves values above 0x8000 ms
   (void)PE_parse_boot_argn("fuxi-hwdt-test", &fuxi_hwdt_test, sizeof(fuxi_hwdt_test));
   (void)PE_parse_boot_argn("fuxi-hwdt-bark", &fuxi_hwdt_bark, sizeof(fuxi_hwdt_bark));
