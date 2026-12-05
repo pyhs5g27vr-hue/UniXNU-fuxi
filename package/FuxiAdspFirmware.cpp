@@ -33,7 +33,7 @@ int partitionRead(void *context, uint64_t offset, void *to, size_t length) {
         const uint64_t lba = offset / 4096;
         const size_t within = size_t(offset % 4096);
         if (!within && length >= 4096) {
-            const uint32_t n = length / 4096 > 16 ? 16 : uint32_t(length / 4096);
+            const uint32_t n = length / 4096 > 64 ? 64 : uint32_t(length / 4096);
             if (!native_ufs_part_read(p->lun, p->first + lba, n, out)) return EIO;
             out += size_t(n) * 4096; offset += uint64_t(n) * 4096; length -= size_t(n) * 4096;
             continue;

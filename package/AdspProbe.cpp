@@ -55,7 +55,7 @@ enum Stage {
 };
 constexpr uint64_t kSmem = 0x81d00000, kSmemSize = 0x200000, kMutex = 0x1f40000 + 3 * 0x1000, kIpcc = 0x408000, kAoss = 0xc300000;
 constexpr uint64_t kRscDrv = 0x17a20000, kRscTcs = 0xd00, kCmdDb = 0x81c60000, kCmdDbSize = 0x20000;
-constexpr uint64_t kAdspBase = 0x9ea00000, kAdspSize = 0x6080000, kDtbBase = 0x9e980000, kDtbSize = 0x80000;
+constexpr uint64_t kAdspBase = 0x9ea00000, kAdspSize = 0x4680000, kDtbBase = 0x9e980000, kDtbSize = 0x80000;
 constexpr uint32_t kPasAdsp = 1, kPasDtb = 36, kRemotePid = 2, kItemIn = 443, kItemOut = 429, kItemCrash = 423;
 constexpr uint32_t kItemGlinkDesc = 478, kItemGlinkTx = 479, kItemGlinkRx = 480, kGlinkFifo = 0x4000;
 constexpr uint32_t kSpiIpcc = 229, kSpiRsc = 5;
@@ -345,12 +345,15 @@ int authenticateHeader(Image &image, uint32_t pas, uint64_t base) {
 int loadSegments(Image &image, uint64_t base, uint64_t size) {
     printf("fuxi adsp load: base=%#llx size=%#llx segs=%u\n", (unsigned long long)base, (unsigned long long)size, image.mdt.count);
     Window region = {};
-    if (!mapWindow(region, base, size, kIOMapWriteCombineCache)) return -12;
-    constexpr size_t kChunk = 64 * 1024;  // 64 KiB physically contiguous buffer for fast ShengUfs DMA
-    IOBufferMemoryDescriptor *bdesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
-        kernel_task, (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, kChunk, 0xfffffffffffff000ull);
-    uint8_t *bounce = (bdesc && bdesc->prepare() == kIOReturnSuccess) ? static_cast<uint8_t *>(bdesc->getBytesNoCopy()) : nullptr;
+    if (!mapWindow(region, base, size, kIOMapWriteCombineCache)) {
+        printf("fuxi adsp load: mapWindow FAILED\n");
+        return -12;
+    }
+    constexpr size_t kChunk = 256 * 1024;
+    uint8_t *bounce = static_cast<uint8_t *>(IOMallocData(kChunk));
     int rc = bounce ? 0 : -12;
+    printf("fuxi adsp load: mapped va=%p bounce=%p\n", (const void *)region.va, (const void *)bounce);
+    bool loggedFirst = false;
     for (unsigned i = 0; !rc && i < image.mdt.count; ++i) {
         const QcomMdtSegment &s = image.mdt.segment[i];
         uint64_t at = 0;
@@ -359,8 +362,11 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
         uint8_t *to = const_cast<uint8_t *>(region.va) + at;
         for (uint64_t done = 0; !rc && done < s.file_size;) {
             const size_t n = s.file_size - done < kChunk ? (size_t)(s.file_size - done) : kChunk;
+            if (!loggedFirst) printf("fuxi adsp load: first read seg=%u off=%#llx n=%zu at=%#llx\n", i, (unsigned long long)(s.file_offset + done), n, (unsigned long long)at);
             if (sheng_fw_read(image.file, s.file_offset + done, bounce, n)) {rc = -5; break;}
+            if (!loggedFirst) printf("fuxi adsp load: first read OK, memcpy\n");
             memcpy(to + done, bounce, n);
+            if (!loggedFirst) { printf("fuxi adsp load: first memcpy OK\n"); loggedFirst = true; }
             done += n;
         }
         if (!rc && s.memory_size > s.file_size) bzero(to + s.file_size, (size_t)(s.memory_size - s.file_size));
@@ -368,7 +374,7 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
             printf("fuxi adsp load: seg %u/%u size=%llu rc=%d\n", i + 1, image.mdt.count, (unsigned long long)s.file_size, rc);
     }
     __asm__ volatile("dsb sy" ::: "memory");
-    if (bdesc) {bdesc->complete(); bdesc->release();}
+    if (bounce) IOFreeData(bounce, kChunk);
     unmap(region);
     printf("fuxi adsp load: done rc=%d\n", rc);
     return rc;
