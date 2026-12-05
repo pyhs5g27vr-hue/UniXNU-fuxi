@@ -18,6 +18,8 @@ out = Path(sys.argv[2]).resolve()
 clang = sys.argv[3]
 llvm = Path(subprocess.check_output(['brew', '--prefix', 'llvm'], text=True).strip()) / 'bin'
 out.mkdir(parents=True, exist_ok=True)
+if not (module / 'deps/linux/drivers/net/wireless/ath/ath12k/dp.h').is_file():
+    subprocess.run(['bash', str(module / 'tools/fetch-sources.sh')], check=True)
 subprocess.run(['bash', str(module / 'tools/prepare.sh')], check=True, stdout=subprocess.DEVNULL)
 resource = subprocess.run([clang, '-print-resource-dir'], check=True, capture_output=True, text=True).stdout.strip() + '/include'
 flags = ['-target', 'arm64e-apple-ios27.0', '-mkernel', '-fptrauth-function-pointer-type-discrimination',

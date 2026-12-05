@@ -46,7 +46,7 @@ hid_pure = {i for i, (t, _) in enumerate(hid_slots) if t == PURE_TARGET}
 
 
 def run(cmd, **kw):
-    return subprocess.check_output([str(x) for x in cmd], timeout=300, **kw)
+    return subprocess.check_output([str(x) for x in cmd], timeout=900, **kw)
 
 
 def require(v, why):
