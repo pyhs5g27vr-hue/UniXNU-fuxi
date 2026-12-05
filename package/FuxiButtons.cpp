@@ -245,8 +245,9 @@ extern "C" void unixnu_calendar_set_hook(uint64_t seconds){
  IOLog("fuxi rtc: calendar set to %llu, rtc %u, offset %lld queued\n",(unsigned long long)seconds,secs,(long long)gPendingOffset);
 }
 extern "C" void fuxi_buttons_probe(void){
- unsigned enabled=0;
- if(!PE_parse_boot_argn("fuxi-buttons",&enabled,sizeof(enabled))||enabled!=1||fuxi_buttons_stats[0])return;
+ unsigned enabled=1;
+ (void)PE_parse_boot_argn("fuxi-buttons",&enabled,sizeof(enabled));
+ if(enabled!=1||fuxi_buttons_stats[0])return;
  fuxi_buttons_stats[0]=1;
  IOLog("[FuxiButtons] enabled; observer polling begins after 60s\n");
  thread_t thread=nullptr;

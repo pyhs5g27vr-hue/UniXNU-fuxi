@@ -463,8 +463,9 @@ OSDefineDefaultStructors(ShengBacklight, IOService)
 extern "C" void sheng_backlight_start(void) {
     // fuxi-backlight=dsi runs the same service on the panel's DSI link: only DSI0 is mapped, and the GCC clock votes and the GENI
     // engines below are left alone entirely (fuxi's i2c@a84000 is disabled; reaching it is what panics a plain sheng-backlight=1).
-    char transport[8] = {};
-    gDsiMode = PE_parse_boot_argn("fuxi-backlight", transport, sizeof transport) && !strncmp(transport, "dsi", sizeof transport);
+    char transport[8] = "dsi";
+    (void)PE_parse_boot_argn("fuxi-backlight", transport, sizeof transport);
+    gDsiMode = !strncmp(transport, "dsi", sizeof transport);
     if (gDsiMode) {
         if (!mapWindow(gDsi, kDsi0, 0x1000)) {fail(1, -12); return;}
         native_backlight_stats[0] = 1;

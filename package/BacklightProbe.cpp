@@ -14,10 +14,10 @@ extern "C" void sheng_backlight_start(void);
 extern "C" {volatile int32_t native_backlight_stats[16];}
 
 extern "C" void sheng_backlight_probe(void) {
-    unsigned enabled = 0;
+    unsigned enabled = 1;
     const bool parsed = PE_parse_boot_argn("sheng-backlight", &enabled, sizeof enabled);
     printf("BLP: enter parsed %d enabled %u stats0 %d\n",(int)parsed,enabled,(int)native_backlight_stats[0]);
-    if (!parsed || enabled != 1 || native_backlight_stats[0]) {printf("BLP: early return before load\n");return;}
+    if (enabled != 1 || native_backlight_stats[0]) {printf("BLP: early return before load\n");return;}
     void *handle = OSMetaClass::preModLoad(g_kernel_kmod_info.name);
     printf("BLP: preModLoad -> %p\n",handle);
     if (!handle) {native_backlight_stats[9] = -12; native_backlight_stats[0] = -5; printf("BLP: preModLoad failed\n");return;}

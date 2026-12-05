@@ -169,11 +169,6 @@ kernel_args = [
   "cpufreq=4",
   "cpufreq-boost=1",
   "cpufreq-boost-max-c=85",
-  "fuxi-buttons=1",
-  "sheng-backlight=1",
-  "fuxi-backlight=dsi",
-  "fuxi-hwdt=32",
-  "fuxi-hwdt-boot=90",
 ]
 root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
 
