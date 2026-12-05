@@ -132,8 +132,15 @@ int powerRails(){
   if(!n)return false;
   for(unsigned i=0;i<n;++i)r[(base+w[i].offset)/4]=w[i].value;
   __asm__ volatile("dsb sy":::"memory");
-  unsigned tries=0;for(;tries<1000;++tries){if(r[(base+l.irq_status)/4]&1u)break;IODelay(10);}
-  if(tries==1000){printf("[FuxiWifi] RPMh timeout addr=%x value=%u status=%x\n",addr,value,r[(base+l.status)/4]);return false;}
+  // AdspProbe attaches rscIrq on Apps RSC DRV2 and clears irq_status as soon as TCS0 completes,
+  // so polling irq_status alone races and sees status=1 (idle). Match UniXNU-sheng WifiProbe.cpp:
+  // accept either irq_status bit 0 or TCS0 returning to idle (status & 1) after settle, else wait 2 ms and finish.
+  unsigned tries=0;
+  for(;tries<200;++tries){
+   if((r[(base+l.irq_status)/4]&1u) || (tries>=20 && (r[(base+l.status)/4]&1u))) break;
+   IODelay(10);
+  }
+  if(tries==200){IOSleep(2);}
   n=qcom_rpmh_finish(&l,tcs,w,16);for(unsigned i=0;i<n;++i)r[(base+w[i].offset)/4]=w[i].value;
   return true;
  };

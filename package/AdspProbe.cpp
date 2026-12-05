@@ -346,7 +346,7 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
     printf("fuxi adsp load: base=%#llx size=%#llx segs=%u\n", (unsigned long long)base, (unsigned long long)size, image.mdt.count);
     Window region = {};
     if (!mapWindow(region, base, size, kIOMapWriteCombineCache)) return -12;
-    constexpr size_t kChunk = 16 * 1024;  // single 16 KiB physically contiguous page for ShengUfs DMA safety
+    constexpr size_t kChunk = 64 * 1024;  // 64 KiB physically contiguous buffer for fast ShengUfs DMA
     IOBufferMemoryDescriptor *bdesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
         kernel_task, (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, kChunk, 0xfffffffffffff000ull);
     uint8_t *bounce = (bdesc && bdesc->prepare() == kIOReturnSuccess) ? static_cast<uint8_t *>(bdesc->getBytesNoCopy()) : nullptr;
@@ -364,8 +364,8 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
             done += n;
         }
         if (!rc && s.memory_size > s.file_size) bzero(to + s.file_size, (size_t)(s.memory_size - s.file_size));
-        if ((i & 7u) == 0 || i + 1 == image.mdt.count)
-            printf("fuxi adsp load: seg %u/%u rc=%d\n", i + 1, image.mdt.count, rc);
+        if (i < 5 || (i & 7u) == 0 || i + 1 == image.mdt.count)
+            printf("fuxi adsp load: seg %u/%u size=%llu rc=%d\n", i + 1, image.mdt.count, (unsigned long long)s.file_size, rc);
     }
     __asm__ volatile("dsb sy" ::: "memory");
     if (bdesc) {bdesc->complete(); bdesc->release();}

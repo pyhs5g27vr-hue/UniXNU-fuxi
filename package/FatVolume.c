@@ -193,11 +193,19 @@ int fat_read(FatVolume *v, const FatFile *file, uint64_t offset, void *to, size_
     if (file->directory) return FatIsDirectory;
     if (!fits(offset, length, file->size)) return FatRange;
     if (!length) return FatOk;
+    const uint64_t target_idx = offset / v->cluster_bytes;
     uint32_t cluster = file->first_cluster, walked = 0;
-    for (uint64_t skip = offset / v->cluster_bytes; skip; --skip) {
+    uint64_t cur_idx = 0;
+    if (file->first_cluster && v->cursor_first == file->first_cluster &&
+        target_idx >= v->cursor_index && valid(v, v->cursor_cluster)) {
+        cluster = v->cursor_cluster;
+        cur_idx = v->cursor_index;
+    }
+    while (cur_idx < target_idx) {
         if (!valid(v, cluster) || ++walked > v->clusters) return FatDamaged;
         const int rc = next_cluster(v, cluster, &cluster);
         if (rc) return rc;
+        ++cur_idx;
     }
     uint64_t within = offset % v->cluster_bytes;
     while (length) {
@@ -205,6 +213,7 @@ int fat_read(FatVolume *v, const FatFile *file, uint64_t offset, void *to, size_
         /* a run of consecutive clusters is one read */
         uint32_t last = cluster, next = 0;
         uint64_t span = v->cluster_bytes - within;
+        uint64_t run_clusters = 1;
         for (;;) {
             if (++walked > v->clusters) return FatDamaged;
             const int rc = next_cluster(v, last, &next);
@@ -212,14 +221,26 @@ int fat_read(FatVolume *v, const FatFile *file, uint64_t offset, void *to, size_
             if (span >= length || next != last + 1 || !valid(v, next)) break;
             last = next;
             span += v->cluster_bytes;
+            ++run_clusters;
         }
         const size_t take = span < length ? (size_t)span : length;
         const int rc = vread(v, cluster_offset(v, cluster) + within, out, take);
         if (rc) return rc;
         out += take;
         length -= take;
+        if (length || (uint64_t)take == span) {
+            cur_idx += run_clusters;
+            cluster = next;
+        } else {
+            cur_idx += run_clusters - 1;
+            cluster = last;
+        }
         within = 0;
-        cluster = next;
+    }
+    if (valid(v, cluster)) {
+        v->cursor_first = file->first_cluster;
+        v->cursor_index = (uint32_t)cur_idx;
+        v->cursor_cluster = cluster;
     }
     return FatOk;
 }

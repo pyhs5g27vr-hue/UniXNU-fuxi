@@ -436,6 +436,7 @@ class ShengBacklight : public IOService {
         publish(level);
         registerService();
         native_backlight_stats[0] = impersonated ? 4 : 3;
+        printf("BLD: publishFirst control=%u impersonated=%d gAppleClass=%p\n", control, impersonated ? 1 : 0, (const void *)gAppleClass);
         // begin() kicked before published was set, so kick() returned early and the boot level never reached the panel.
         // This is the first real DSI write; target is kMaxLevel/2 and engine[0].written is still -1 here.
         kick(0);

@@ -34,6 +34,7 @@ typedef struct {
     uint64_t fat_offset, root_offset, data_offset;    /* bytes from the partition start; root_offset is FAT16 only */
     uint32_t root_entries, root_cluster;              /* root_entries: FAT16 fixed root; root_cluster: FAT32 */
     uint64_t cached_sector;                           /* UINT64_MAX: nothing cached */
+    uint32_t cursor_first, cursor_index, cursor_cluster; /* sequential fat_read() cluster cache */
     uint8_t sector[4096];
 } FatVolume;
 
