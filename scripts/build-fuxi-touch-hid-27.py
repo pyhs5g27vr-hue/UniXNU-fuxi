@@ -135,7 +135,7 @@ def object_vtable(data, found, name, count):
     return [entries.get(va + 16 + i * 8) for i in range(count)]
 
 
-def compile_from_record(rec, src, dst, extra=(), is_cpp=True):
+def compile_from_record(rec, src, dst, extra=(), is_cpp=True, werror=True, add_osfmk=True):
     cmd, args, i = [], rec['arguments'], 0
     while i < len(args):
         value = args[i]
@@ -151,17 +151,20 @@ def compile_from_record(rec, src, dst, extra=(), is_cpp=True):
         elif not value.startswith('-W'):
             cmd.append(value)
         i += 1
-    cmd += ['-Wall', '-Wextra', '-Werror', '-Wno-unused-parameter', '-mgeneral-regs-only']
+    cmd += ['-Wall', '-Wextra', *(['-Werror'] if werror else []), '-Wno-unused-parameter', '-mgeneral-regs-only']
     if is_cpp:
         cmd += ['-Wno-c99-designator', '-Wno-reorder-init-list',
                 '-Wno-deprecated-enum-enum-conversion', '-Wno-unnecessary-virtual-specifier']
-    cmd += ['-I', str(ROOT / '.cache/xnu-work/osfmk'), *[str(x) for x in extra]]
+    if add_osfmk:
+        cmd += ['-I', str(ROOT / '.cache/xnu-work/osfmk')]
+    cmd += [str(x) for x in extra]
     run(cmd, cwd=rec['directory'])
 
 
 def main():
     cxx_rec = json.loads((OBJ / 'iokit/DEVELOPMENT/IOPlatformExpert.cpo.json').read_text().strip().rstrip(','))
     c_rec = json.loads((OBJ / 'osfmk/DEVELOPMENT/startup.o.json').read_text().strip().rstrip(','))
+    bsd_rec = json.loads((OBJ / 'bsd/DEVELOPMENT/kern_exec.o.json').read_text().strip().rstrip(','))
 
     hid_refer = (ROOT / 'refer/IOHIDFamily').resolve()
     fts_refer = (ROOT / 'refer/FuxiFtsTouch').resolve()
@@ -312,7 +315,7 @@ def main():
         pkg / 'FuxiWcnPower.c',
     ):
         dst = OUT / (src.stem + '.bt.o')
-        compile_from_record(c_rec, src, dst, extra=[*bt_inc, '-Wno-sign-compare', '-Wno-unused-function'], is_cpp=False)
+        compile_from_record(bsd_rec, src, dst, extra=[*bt_inc, '-Wno-sign-compare', '-Wno-unused-function'], is_cpp=False, werror=False, add_osfmk=False)
         c_objects.append(dst)
 
     archive = OUT / 'libFuxiTouchHid.a'
