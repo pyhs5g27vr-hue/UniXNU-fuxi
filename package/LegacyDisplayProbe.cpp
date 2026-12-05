@@ -35,6 +35,9 @@ extern "C" void sheng_cpufreq_probe(void);
 extern "C" void sheng_gpu_power_probe(void);
 extern "C" void native_touch_probe(void);
 extern "C" void native_hid_input_probe(void);
+extern "C" void fuxi_hwdt_start_early(void);
+extern "C" void sheng_backlight_probe(void);
+extern "C" void fuxi_buttons_probe(void);
 extern "C" volatile uint32_t native_gpu_power_stage, native_gpu_metal_stage, native_gpu_probe_done;
 extern "C" int32_t native_gpu_zap[8];
 extern "C" volatile int native_gpu_addon_stage, native_gpu_addon_status;
@@ -786,6 +789,7 @@ void native_legacy_display_late_probe(void) {
                             if (kernel_thread_start(fuxiStallDiagThread, nullptr, &stallDiag) == KERN_SUCCESS)
                                 thread_deallocate(stallDiag);
                         }
+                        fuxi_hwdt_start_early();
                         sheng_thermal_probe();
                         sheng_cpufreq_probe();
                         // Bring up Adreno 740 and publish AGXAccelerator BEFORE launchd/backboardd starts
@@ -799,6 +803,8 @@ void native_legacy_display_late_probe(void) {
                         // Bring up Xiaomi 13 ST FTM5 touch controller and V57AP IOHIDDevice digitizer before backboardd starts.
                         native_touch_probe();
                         native_hid_input_probe();
+                        sheng_backlight_probe();
+                        fuxi_buttons_probe();
                         return;
                     }
                 }

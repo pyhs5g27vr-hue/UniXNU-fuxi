@@ -269,6 +269,12 @@ def main():
     touch_inc = ['-I', pkg, '-I', fts_refer, '-I', geni_spi_dir]
     compile_from_record(cxx_rec, pkg / 'HidInputProbe.cpp', OUT / 'HidInputProbe.o', extra=['-I', pkg], is_cpp=True)
     compile_from_record(cxx_rec, pkg / 'FuxiTouchProbe.cpp', OUT / 'FuxiTouchProbe.o', extra=touch_inc, is_cpp=True)
+    compile_from_record(cxx_rec, pkg / 'FuxiButtons.cpp', OUT / 'FuxiButtons.o', extra=['-I', pkg], is_cpp=True)
+    compile_from_record(cxx_rec, pkg / 'BacklightProbe.cpp', OUT / 'BacklightProbe.o', extra=['-I', pkg], is_cpp=True)
+    compile_from_record(cxx_rec, pkg / 'AppleARMBacklight.cpp', OUT / 'AppleARMBacklight.o', extra=['-I', pkg], is_cpp=True)
+    bl_late = OUT / 'AppleARMBacklight.late.o'
+    run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func',
+         '--globalize-symbol=__GLOBAL__sub_I_AppleARMBacklight.cpp', OUT / 'AppleARMBacklight.o', bl_late])
 
     c_objects = []
     for src in (
@@ -276,6 +282,7 @@ def main():
         fts_refer / 'FtsTouchCore.c',
         geni_spi_dir / 'GeniSpi.c',
         pkg / 'QcomRpmh.c',
+        pkg / 'GeniI2c.c',
     ):
         dst = OUT / (src.stem + '.o')
         compile_from_record(c_rec, src, dst, extra=touch_inc, is_cpp=False)
@@ -289,6 +296,9 @@ def main():
         OUT / 'hid-addresses.o',
         OUT / 'HidInputProbe.o',
         OUT / 'FuxiTouchProbe.o',
+        OUT / 'FuxiButtons.o',
+        OUT / 'BacklightProbe.o',
+        bl_late,
         *c_objects,
     ]
     run(['xcrun', 'ar', 'rcs', archive, *objects])

@@ -145,7 +145,7 @@ kernel_args = [
   "offline-legacy-transfer=1",
   "offline-legacy-cpu-present=1",
   "offline-legacy-phase=4",
-  "vsync=60",
+  "vsync=120",
   "offline-key-events=1",
   "aks=1",
   "aks-sls=3",
@@ -169,6 +169,11 @@ kernel_args = [
   "cpufreq=4",
   "cpufreq-boost=1",
   "cpufreq-boost-max-c=85",
+  "fuxi-buttons=1",
+  "sheng-backlight=1",
+  "fuxi-backlight=dsi",
+  "fuxi-hwdt=32",
+  "fuxi-hwdt-boot=90",
 ]
 root_policies = "{tree}/build/sheng-source-storage/root-policies.bin"
 

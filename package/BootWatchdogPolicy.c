@@ -29,6 +29,8 @@ static const char lite_jobs[] =
 
 static char policy[4096], jobs[200], enable_jobs[200];
 volatile int sheng_watchdog_policy_status = -1;
+static volatile int fuxi_hwdt_launchd;
+static void fuxi_hwdt_start(void);
 
 static int sheng_boot_setup_reset(proc_t p, uint64_t scratch) {
  static const char *const files[] = {
@@ -157,5 +159,9 @@ done:
  }
  sheng_watchdog_policy_status = error;
  printf("fuxi launch policy: %d (disable-watchdogd=%d lite=%d)\n", error, enabled, lite);
+ fuxi_hwdt_launchd = 1;
+ fuxi_hwdt_start();
  return error;
 }
+#include "FuxiHwdt.inc.c"
+

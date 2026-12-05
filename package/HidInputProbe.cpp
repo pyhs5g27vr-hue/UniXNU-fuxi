@@ -36,8 +36,6 @@ extern volatile uint32_t native_legacy_transfer_calls;
 volatile uint64_t *native_touch_report_ring;
 volatile uint32_t native_touch_report_count;
 
-// Strong no-op stub for optional hardware button sink referenced by NativeHidInput.cpp.
-void native_buttons_set_sink(void (*)(void *, uint32_t), void *) {}
 
 static unsigned autoConfigured, autoFirst, autoCount, autoInterval, autoSent;
 static uint64_t autoNext, autoFrequency;
