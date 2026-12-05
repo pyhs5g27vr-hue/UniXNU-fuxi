@@ -98,8 +98,7 @@ static void fuxi_hwdt_beat_fn(thread_call_param_t a0, thread_call_param_t a1) {
 }
 static void fuxi_hwdt_stall_report(void) {
   uint32_t t[8] = {0}, g[8] = {0};
-  if (&armcpu_core_timer && &armcpu_core_sgi)
-    for (unsigned i = 0; i < 8; ++i) {t[i] = armcpu_core_timer[i]; g[i] = armcpu_core_sgi[i];}
+  for (unsigned i = 0; i < 8; ++i) {t[i] = armcpu_core_timer[i]; g[i] = armcpu_core_sgi[i];}
   uint64_t lr[6] = {0};
   uint64_t fp = (uint64_t)(uintptr_t)__builtin_frame_address(0);
   for (unsigned i = 0; i < 6 && fp >= 0xffff000000000000ull && !(fp & 15u); ++i) {
@@ -110,7 +109,7 @@ static void fuxi_hwdt_stall_report(void) {
   }
   char pname[24] = {};
   proc_selfname(pname, sizeof(pname));
-  int cpu = (&cpu_number) ? cpu_number() : -1;
+  int cpu = cpu_number();
   printf("\n!!! FUXI STALL %us beat %u pings %u cpu%d %s !!!\n", fuxi_hwdt_stall, (unsigned)fuxi_hwdt_beat,
          (unsigned)fuxi_hwdt_state[1], cpu, pname);
   panic("fuxi stall %us beat %u cpu%d %s t %u %u %u %u %u %u %u %u sgi %u %u %u %u %u %u %u %u lr %llx %llx %llx %llx %llx %llx",
