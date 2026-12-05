@@ -1,0 +1,114 @@
+name: CI Watch Notify
+
+on:
+  workflow_run:
+    workflows: ["package"]
+    types: [completed]
+
+permissions:
+  actions: read
+  issues: write
+  contents: read
+
+jobs:
+  report:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Inspect package run and report to GitHub Issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_URL: ${{ github.event.workflow_run.html_url }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess, urllib.request
+
+          tok = os.environ["GH_TOKEN"]
+          repo = os.environ["REPO"]
+          run_id = os.environ["RUN_ID"]
+          run_url = os.environ["RUN_URL"]
+          branch = os.environ["HEAD_BRANCH"]
+          sha = os.environ["HEAD_SHA"][:7]
+          conclusion = os.environ["CONCLUSION"]
+          hdr = {
+              "Authorization": f"Bearer {tok}",
+              "Accept": "application/vnd.github+json",
+          }
+
+          def api(url, method="GET", data=None):
+              body = json.dumps(data).encode("utf-8") if data is not None else None
+              h = dict(hdr)
+              if body is not None:
+                  h["Content-Type"] = "application/json"
+              req = urllib.request.Request(url, data=body, headers=h, method=method)
+              with urllib.request.urlopen(req, timeout=30) as r:
+                  return json.loads(r.read().decode("utf-8"))
+
+          jobs = api(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/jobs").get("jobs", [])
+          arts = api(f"https://api.github.com/repos/{repo}/actions/runs/{run_id}/artifacts").get("artifacts", [])
+
+          lines = [
+              f"### Package CI `{conclusion}`",
+              f"- **Branch**: `{branch}` (`{sha}`)",
+              f"- **Run**: {run_url}",
+          ]
+
+          if conclusion == "success":
+              art_lines = [f"  - `{a['name']}` ({a['size_in_bytes'] / 1048576:.2f} MiB)" for a in arts]
+              lines.append("- **Artifacts**:")
+              lines.extend(art_lines or ["  - (none)"])
+              title = f"[CI OK] {branch} ({sha}) run {run_id}"
+          else:
+              title = f"[CI FAIL] {branch} ({sha}) run {run_id}"
+              for j in jobs:
+                  if j.get("conclusion") != "success":
+                      failed = [
+                          f"step {s['number']}: `{s['name']}` ({s['conclusion']})"
+                          for s in j.get("steps", [])
+                          if s.get("conclusion") == "failure"
+                      ]
+                      lines.append(f"- **Failed job**: `{j['name']}` ({', '.join(failed) or j.get('conclusion')})")
+                      try:
+                          out = subprocess.check_output(
+                              ["curl", "-fSL", "-H", f"Authorization: Bearer {tok}",
+                               f"https://api.github.com/repos/{repo}/actions/jobs/{j['id']}/logs"],
+                              stderr=subprocess.DEVNULL,
+                          ).decode("utf-8", "replace")
+                          tail = out.splitlines()[-60:]
+                          lines.append("")
+                          lines.append("<details><summary>Last 60 lines of failed job log</summary>")
+                          lines.append("")
+                          lines.append("```text")
+                          lines.extend(tail)
+                          lines.append("```")
+                          lines.append("</details>")
+                      except Exception as e:
+                          lines.append(f"- Log fetch error: `{e}`")
+
+          body_md = "\n".join(lines)
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as sf:
+              sf.write(body_md + "\n")
+
+          # Find or create a single rolling tracking issue titled "CI Watch Log"
+          issues = api(f"https://api.github.com/repos/{repo}/issues?state=open&per_page=30")
+          tracker = next((i for i in issues if i.get("title") == "CI Watch Log"), None)
+          if tracker is None:
+              tracker = api(
+                  f"https://api.github.com/repos/{repo}/issues",
+                  method="POST",
+                  data={
+                      "title": "CI Watch Log",
+                      "body": "Automated cloud watcher for `package` workflow runs (works while local PC is off).",
+                  },
+              )
+          api(
+              f"https://api.github.com/repos/{repo}/issues/{tracker['number']}/comments",
+              method="POST",
+              data={"body": f"**{title}**\n\n{body_md}"},
+          )
+          print(f"Posted {title} to issue #{tracker['number']}")
+          PY
