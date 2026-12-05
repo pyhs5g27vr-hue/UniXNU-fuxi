@@ -300,7 +300,7 @@ def main():
                 raw = fp.read_bytes()
                 packed = zlib.compress(raw, 6)
                 mode = 0o755 if fp.name == 'ShengAudio' else 0o644
-                name_b = rel.encode('utf-8')
+                name_b = rel.encode('utf-8') + b'\x00'
                 rec = bytearray()
                 rec.extend(struct.pack('<IIQQ', len(name_b), mode, len(raw), len(packed)))
                 rec.extend(name_b)
