@@ -170,9 +170,15 @@ class ShengBacklight : public IOService {
             if (e.written == (int32_t)target) return;
             const uint32_t level = target > kMaxLevel ? kMaxLevel : target < kDsiMinLevel ? kDsiMinLevel : target;
             const uint32_t ctrlNow = rd(gDsi.va, kDsiCtrl), statNow = rd(gDsi.va, kDsiStatus);
-            const int rc = dsiBrightness(level);
+            int rc = 0;
+            unsigned tries = 0;
+            for (; tries < 8; ++tries) {
+                rc = dsiBrightness(level);
+                if (rc != 2 && rc != 3) break;
+                IODelay(1000);
+            }
             e.written = (int32_t)target;   // a failed write is retried with the next level asked for
-            printf("BLD: dsi write level %u rc %d ctrl %08x stat %08x ok %d fail %d halt %d\n",level,rc,ctrlNow,statNow,(int)native_backlight_stats[15],(int)native_backlight_stats[5],(int)gDsiHalt);
+            printf("BLD: dsi write level %u rc %d tries %u ctrl %08x stat %08x ok %d fail %d halt %d\n",level,rc,tries,ctrlNow,statNow,(int)native_backlight_stats[15],(int)native_backlight_stats[5],(int)gDsiHalt);
             if (rc) {
                 bump(5);
                 native_backlight_stats[9] = rc;
@@ -376,7 +382,21 @@ class ShengBacklight : public IOService {
         // backboardd's sandbox profile refuses FadePeriod on this service (int-276), and CoreBrightness sends it with every brightness:
         // the grant (patches/xnu/zzwb-native-sandbox-grant-set-properties.patch) lets backboardd alone set its properties, which
         // setProperties checks itself.
-        if (control == 1 && impersonate()) {setProperty("NativeSandboxGrantProcess", "backboardd"); setProperty("backlight-control", true);}
+        if (control == 1 && impersonate()) {
+            setProperty("NativeSandboxGrantProcess", "backboardd");
+            setProperty("backlight-control", true);
+            OSDictionary *cal = OSDictionary::withCapacity(10);
+            if (cal) {
+                auto put32 = [&](const char *k, uint32_t v) {
+                    if (OSNumber *n = OSNumber::withNumber(v, 32)) { cal->setObject(k, n); n->release(); }
+                };
+                put32("LminProduct", 2u << 16); put32("LmidProduct", 100u << 16); put32("LmaxProduct", 1000u << 16);
+                put32("lMinProduct", 2u << 16); put32("lMidProduct", 100u << 16); put32("lMaxProduct", 1000u << 16);
+                put32("lMinPanel",   2u << 16); put32("lMidPanel",   100u << 16); put32("lMaxPanel",   1000u << 16);
+                setProperty("backlight-calibration-parameters", cal);
+                cal->release();
+            }
+        }
         const bool impersonated = control == 1 && gAppleClass;
         publish(level);
         registerService();
@@ -427,11 +447,46 @@ public:
     IOReturn setProperties(OSObject *properties) override {
         OSDictionary *dictionary = OSDynamicCast(OSDictionary, properties);
         if (!dictionary) return kIOReturnBadArgument;
-        OSNumber *brightness = OSDynamicCast(OSNumber, dictionary->getObject("brightness"));
-        if (!brightness) return kIOReturnSuccess;
+        bool haveGoal = false;
+        uint32_t goal = level;
+        if (OSNumber *brightness = OSDynamicCast(OSNumber, dictionary->getObject("brightness"))) {
+            const int32_t requested = (int32_t)brightness->unsigned32BitValue();
+            goal = requested < 0 ? 0 : (uint32_t)requested > kMaxLevel ? kMaxLevel : (uint32_t)requested;
+            haveGoal = true;
+        } else if (OSNumber *nitsObj = OSDynamicCast(OSNumber, dictionary->getObject("brightness-nits"))) {
+            uint64_t raw = nitsObj->unsigned64BitValue();
+            uint64_t nits = raw > 4096 ? (raw >> 16) : raw;
+            if (nits > 1000) nits = 1000;
+            goal = (uint32_t)(nits * kMaxLevel / 1000);
+            haveGoal = true;
+        } else if (OSDictionary *db = OSDynamicCast(OSDictionary, dictionary->getObject("DisplayBrightness"))) {
+            if (OSNumber *slider = OSDynamicCast(OSNumber, db->getObject("DisplayBrightnessSliderPosition"))) {
+                uint64_t raw = slider->unsigned64BitValue();
+                uint64_t frac = raw <= 65536 ? raw : (raw >> 16);
+                if (frac > 65536) frac = 65536;
+                goal = (uint32_t)(frac * kMaxLevel / 65536);
+                haveGoal = true;
+            } else if (OSNumber *np = OSDynamicCast(OSNumber, db->getObject("NitsPhysical"))) {
+                uint64_t raw = np->unsigned64BitValue();
+                uint64_t nits = raw > 4096 ? (raw >> 16) : raw;
+                if (nits > 1000) nits = 1000;
+                goal = (uint32_t)(nits * kMaxLevel / 1000);
+                haveGoal = true;
+            }
+        }
+        if (!haveGoal) {
+            static unsigned unseenLog = 0;
+            if (unseenLog < 8) {
+                ++unseenLog;
+                if (OSCollectionIterator *it = OSCollectionIterator::withCollection(dictionary)) {
+                    while (const OSSymbol *k = OSDynamicCast(OSSymbol, it->getNextObject()))
+                        printf("BLD: unseen setProperties key=%s\n", k->getCStringNoCopy());
+                    it->release();
+                }
+            }
+            return kIOReturnSuccess;
+        }
         OSNumber *fadePeriod = OSDynamicCast(OSNumber, dictionary->getObject("FadePeriod"));
-        const int32_t requested = (int32_t)brightness->unsigned32BitValue();
-        const uint32_t goal = requested < 0 ? 0 : (uint32_t)requested > kMaxLevel ? kMaxLevel : (uint32_t)requested;
         uint64_t milliseconds = fadePeriod ? ((uint64_t)fadePeriod->unsigned32BitValue() * 1000) >> 16 : 0;
         if (milliseconds > 5000) milliseconds = 5000;
         bump(1);

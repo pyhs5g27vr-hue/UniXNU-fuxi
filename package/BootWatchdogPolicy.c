@@ -25,7 +25,7 @@ static const char lite_jobs[] =
  "com.apple.PerfPowerServices,com.apple.PerfPowerServicesExtended,com.apple.perfpowermetricd,com.apple.siriinferenced,"
  "com.apple.siriknowledged,com.apple.siriactionsd,com.apple.duetexpertd,com.apple.modelcatalogd,"
  "com.apple.coresymbolicationd,com.apple.cameracaptured,com.apple.fairplayd.H2,com.apple.aonsensed,"
- "com.apple.fskitd,com.apple.fskit.fskitd,com.apple.FSKit.fskitd,com.apple.pfd,com.apple.nearbyd,com.apple.mobile.backupd";
+ "com.apple.fskitd,com.apple.fskit.fskitd,com.apple.FSKit.fskitd,com.apple.pfd,com.apple.nearbyd,com.apple.mobile.backupd,com.apple.seputil";
 
 static char policy[4096], jobs[200], enable_jobs[200];
 volatile int sheng_watchdog_policy_status = -1;
@@ -63,6 +63,145 @@ static int append_job_state(const char **cursor, int disabled) {
 }
 
 static int append_job(const char **cursor) { return append_job_state(cursor, 1); }
+
+static const char fuxi_dictation_off_body[] =
+ "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+ "<plist version=\"1.0\"><dict>"
+ "<key>Dictation Enabled</key><false/>"
+ "<key>Assistant Enabled</key><false/>"
+ "<key>Siri Data Sharing Opt-In Status</key><integer>2</integer>"
+ "</dict></plist>\n";
+
+static const char fuxi_dictation_langs_body[] =
+ "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+ "<plist version=\"1.0\"><dict><key>DictationLanguagesEnabled</key><dict>"
+ "<key>ar-AE</key><false/><key>ar_AE</key><false/><key>ar-SA</key><false/><key>ar_SA</key><false/>"
+ "<key>ca-ES</key><false/><key>ca_ES</key><false/><key>cs-CZ</key><false/><key>cs_CZ</key><false/>"
+ "<key>da-DK</key><false/><key>da_DK</key><false/><key>de-AT</key><false/><key>de_AT</key><false/>"
+ "<key>de-CH</key><false/><key>de_CH</key><false/><key>de-DE</key><false/><key>de_DE</key><false/>"
+ "<key>el-GR</key><false/><key>el_GR</key><false/><key>en-AE</key><false/><key>en_AE</key><false/>"
+ "<key>en-AU</key><false/><key>en_AU</key><false/><key>en-CA</key><false/><key>en_CA</key><false/>"
+ "<key>en-CN</key><false/><key>en_CN</key><false/><key>en-GB</key><false/><key>en_GB</key><false/>"
+ "<key>en-ID</key><false/><key>en_ID</key><false/><key>en-IE</key><false/><key>en_IE</key><false/>"
+ "<key>en-IN</key><false/><key>en_IN</key><false/><key>en-NZ</key><false/><key>en_NZ</key><false/>"
+ "<key>en-PH</key><false/><key>en_PH</key><false/><key>en-SA</key><false/><key>en_SA</key><false/>"
+ "<key>en-SG</key><false/><key>en_SG</key><false/><key>en-US</key><false/><key>en_US</key><false/>"
+ "<key>en-ZA</key><false/><key>en_ZA</key><false/><key>es-CL</key><false/><key>es_CL</key><false/>"
+ "<key>es-CO</key><false/><key>es_CO</key><false/><key>es-ES</key><false/><key>es_ES</key><false/>"
+ "<key>es-MX</key><false/><key>es_MX</key><false/><key>es-US</key><false/><key>es_US</key><false/>"
+ "<key>fi-FI</key><false/><key>fi_FI</key><false/><key>fr-BE</key><false/><key>fr_BE</key><false/>"
+ "<key>fr-CA</key><false/><key>fr_CA</key><false/><key>fr-CH</key><false/><key>fr_CH</key><false/>"
+ "<key>fr-FR</key><false/><key>fr_FR</key><false/><key>he-IL</key><false/><key>he_IL</key><false/>"
+ "<key>hi-IN</key><false/><key>hi_IN</key><false/><key>hr-HR</key><false/><key>hr_HR</key><false/>"
+ "<key>hu-HU</key><false/><key>hu_HU</key><false/><key>id-ID</key><false/><key>id_ID</key><false/>"
+ "<key>it-CH</key><false/><key>it_CH</key><false/><key>it-IT</key><false/><key>it_IT</key><false/>"
+ "<key>ja-JP</key><false/><key>ja_JP</key><false/><key>ko-KR</key><false/><key>ko_KR</key><false/>"
+ "<key>ms-MY</key><false/><key>ms_MY</key><false/><key>nb-NO</key><false/><key>nb_NO</key><false/>"
+ "<key>nl-BE</key><false/><key>nl_BE</key><false/><key>nl-NL</key><false/><key>nl_NL</key><false/>"
+ "<key>pl-PL</key><false/><key>pl_PL</key><false/><key>pt-BR</key><false/><key>pt_BR</key><false/>"
+ "<key>pt-PT</key><false/><key>pt_PT</key><false/><key>ro-RO</key><false/><key>ro_RO</key><false/>"
+ "<key>ru-RU</key><false/><key>ru_RU</key><false/><key>sk-SK</key><false/><key>sk_SK</key><false/>"
+ "<key>sv-SE</key><false/><key>sv_SE</key><false/><key>th-TH</key><false/><key>th_TH</key><false/>"
+ "<key>tr-TR</key><false/><key>tr_TR</key><false/><key>uk-UA</key><false/><key>uk_UA</key><false/>"
+ "<key>vi-VN</key><false/><key>vi_VN</key><false/><key>wuu-CN</key><false/><key>wuu_CN</key><false/>"
+ "<key>yue-CN</key><false/><key>yue_CN</key><false/><key>zh-CN</key><false/><key>zh_CN</key><false/>"
+ "<key>zh-HK</key><false/><key>zh_HK</key><false/><key>zh-TW</key><false/><key>zh_TW</key><false/>"
+ "<key>en</key><false/><key>zh</key><false/><key>zh-Hans</key><false/><key>zh_Hans</key><false/>"
+ "<key>zh-Hant</key><false/><key>zh_Hant</key><false/><key>zh-Hans-CN</key><false/><key>zh-Hans_CN</key><false/>"
+ "<key>zh_Hans_CN</key><false/><key>zh_Hans-CN</key><false/><key>zh-Hant-TW</key><false/><key>zh-Hant_TW</key><false/>"
+ "<key>zh-Hant-HK</key><false/><key>zh-Hant_HK</key><false/><key>yue-Hant-CN</key><false/><key>yue-Hant_CN</key><false/>"
+ "<key>yue_Hant_CN</key><false/><key>ja</key><false/><key>ko</key><false/><key>fr</key><false/>"
+ "<key>de</key><false/><key>es</key><false/><key>it</key><false/><key>ru</key><false/>"
+ "<key>pt</key><false/><key>ar</key><false/>"
+ "</dict></dict></plist>\n";
+
+static const char fuxi_keyboards_body[] =
+ "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+ "<plist version=\"1.0\"><dict>"
+ "<key>AppleKeyboards</key><array>"
+ "<string>zh_Hans-Pinyin@sw=Pinyin-Simplified;hw=Automatic</string>"
+ "<string>en_US@sw=QWERTY;hw=Automatic</string>"
+ "<string>emoji@sw=Emoji</string>"
+ "</array>"
+ "<key>AppleKeyboardsExpanded</key><integer>1</integer>"
+ "</dict></plist>\n";
+
+static const char fuxi_captive_body[] =
+ "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+ "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+ "<plist version=\"1.0\"><dict><key>Active</key><false/></dict></plist>\n";
+
+static int fuxi_write_managed_plist(proc_t p, uint64_t scratch, const char *path, const char *body, size_t total) {
+ int32_t result = 0;
+ int fd = -1;
+ int error = copyout(path, scratch, strlen(path) + 1);
+ if (error) return error;
+ struct open_args op = {.path = scratch, .flags = O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, .mode = 0644};
+ if ((error = open(p, &op, &result))) return error;
+ fd = result;
+ for (size_t sent = 0; sent < total;) {
+  size_t piece = total - sent < 0x1f0 ? total - sent : 0x1f0;
+  if ((error = copyout(body + sent, scratch + 0x200, piece))) break;
+  struct write_args wr = {.fd = fd, .cbuf = scratch + 0x200, .nbyte = piece};
+  user_ssize_t written = 0;
+  if ((error = write(p, &wr, &written))) break;
+  if (written != (user_ssize_t)piece) { error = EIO; break; }
+  sent += piece;
+ }
+ if (!error) {
+  struct fchown_args own = {.fd = fd, .uid = 0, .gid = 0};
+  error = fchown(p, &own, &result);
+ }
+ if (!error) {
+  struct fchmod_args mode = {.fd = fd, .mode = 0644};
+  error = fchmod(p, &mode, &result);
+ }
+ struct close_args cl = {.fd = fd};
+ int ce = sys_close(p, &cl, &result);
+ return error ? error : ce;
+}
+
+static void fuxi_boot_managed_prefs(proc_t p, uint64_t scratch) {
+ int kbd_fix = 1, captive_probe = 0;
+ PE_parse_boot_argn("fuxi-kbd-fix", &kbd_fix, sizeof(kbd_fix));
+ PE_parse_boot_argn("fuxi-captive", &captive_probe, sizeof(captive_probe));
+ static const char *const dirs[] = {
+  "/private/var/Managed Preferences",
+  "/private/var/Managed Preferences/mobile"
+ };
+ for (unsigned i = 0; i < 2; ++i) {
+  int32_t res = 0;
+  if (copyout(dirs[i], scratch, strlen(dirs[i]) + 1) == 0) {
+   struct mkdir_args md = {.path = scratch, .mode = 0755};
+   (void)mkdir(p, &md, &res);
+  }
+ }
+ if (kbd_fix == 1) {
+  int r1 = fuxi_write_managed_plist(p, scratch,
+   "/private/var/Managed Preferences/mobile/com.apple.assistant.support.plist",
+   fuxi_dictation_off_body, sizeof(fuxi_dictation_off_body) - 1);
+  int r2 = fuxi_write_managed_plist(p, scratch,
+   "/private/var/Managed Preferences/mobile/com.apple.Preferences.plist",
+   fuxi_dictation_langs_body, sizeof(fuxi_dictation_langs_body) - 1);
+  int r3 = fuxi_write_managed_plist(p, scratch,
+   "/private/var/Managed Preferences/mobile/com.apple.keyboard.preferences.plist",
+   fuxi_dictation_langs_body, sizeof(fuxi_dictation_langs_body) - 1);
+  int r4 = fuxi_write_managed_plist(p, scratch,
+   "/private/var/Managed Preferences/mobile/.GlobalPreferences.plist",
+   fuxi_keyboards_body, sizeof(fuxi_keyboards_body) - 1);
+  printf("fuxi kbd managed prefs: rc=(%d,%d,%d,%d)\n", r1, r2, r3, r4);
+ }
+ if (captive_probe == 0) {
+  int r5 = fuxi_write_managed_plist(p, scratch,
+   "/private/var/Managed Preferences/mobile/com.apple.captive.control.plist",
+   fuxi_captive_body, sizeof(fuxi_captive_body) - 1);
+  printf("fuxi captive off: rc=%d\n", r5);
+ }
+}
+
 
 int sheng_boot_watchdog_policy(void *process, uint64_t scratch) {
  proc_t p = process;
@@ -159,6 +298,7 @@ done:
  }
  sheng_watchdog_policy_status = error;
  printf("fuxi launch policy: %d (disable-watchdogd=%d lite=%d)\n", error, enabled, lite);
+ if (!error) fuxi_boot_managed_prefs(p, scratch);
  fuxi_hwdt_launchd = 1;
  fuxi_hwdt_start();
  return error;

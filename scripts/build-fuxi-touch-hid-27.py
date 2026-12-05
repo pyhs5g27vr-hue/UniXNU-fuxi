@@ -339,6 +339,36 @@ def main():
         compile_from_record(bsd_rec, src, dst, extra=[*bt_inc, '-Wno-sign-compare', '-Wno-unused-function'], is_cpp=False, werror=False, add_osfmk=False)
         c_objects.append(dst)
 
+
+    # ---- Stage 3: SM8550 ADSP + Shared IPC (SMEM/GLINK/QRTR) + Audio + Battery ----
+    s3_objs = []
+    s3_cpp_flags = [*touch_inc, '-Wno-pointer-bool-conversion', '-Wno-unused-function', '-Wno-sign-compare', '-Wno-shadow']
+    for src_name in (
+        'AdspProbe.cpp',
+        'FuxiAdspFirmware.cpp',
+        'AudioProbe.cpp',
+        'ShengAudioService.cpp',
+        'BatteryProbe.cpp',
+        'ShengBattery.cpp',
+    ):
+        dst = OUT / (Path(src_name).stem + '.s3.o')
+        compile_from_record(cxx_rec, pkg / src_name, dst, extra=s3_cpp_flags, is_cpp=True, werror=False)
+        if src_name in ('ShengAudioService.cpp', 'ShengBattery.cpp'):
+            late_dst = OUT / (Path(src_name).stem + '.s3.late.o')
+            sym = f'__GLOBAL__sub_I_{src_name}'
+            run([llvm / 'llvm-objcopy', '--remove-section=__DATA,__mod_init_func', f'--globalize-symbol={sym}', dst, late_dst])
+            dst = late_dst
+        s3_objs.append(dst)
+    for src_name in (
+        'QcomGlink.c', 'QcomMdt.c', 'QcomQmp.c', 'QcomSmem.c', 'QcomSmp2p.c',
+        'QcomQrtr.c', 'ShengQrtr.c', 'FatVolume.c',
+        'ShengGpr.c', 'ShengAudioReach.c', 'FuxiCs35l41.c', 'FuxiAudioRt.c',
+        'ShengBattmgr.c', 'ShengChargeAuth.c', 'FuxiUcsiStubs.c',
+    ):
+        dst = OUT / (Path(src_name).stem + '.s3.o')
+        compile_from_record(c_rec, pkg / src_name, dst, extra=[*touch_inc, '-Wno-sign-compare', '-Wno-unused-function'], is_cpp=False, werror=False)
+        s3_objs.append(dst)
+
     archive = OUT / 'libFuxiTouchHid.a'
     archive.unlink(missing_ok=True)
     objects = [
@@ -354,6 +384,7 @@ def main():
         OUT / 'FuxiBtFirmware.o',
         *wifi_objs,
         *c_objects,
+        *s3_objs,
     ]
     run(['xcrun', 'ar', 'rcs', archive, *objects])
     (OUT / 'build-report.json').write_text(json.dumps({
