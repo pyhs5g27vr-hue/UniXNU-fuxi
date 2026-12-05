@@ -175,7 +175,7 @@ bool setup(){
 void buttonsThread(void *,wait_result_t){
  thread_set_thread_name(current_thread(),"fuxi-buttons");
  // The supplied fuxi bring-up notes require the firmware handoff to settle before SPMI reads.
- IOSleep(60000);
+ IOSleep(15000);
  if(!setup())return;
  FuxiButtonsState state={};uint32_t last=0,seen=0,rounds=0;
  for(;;){
@@ -199,7 +199,15 @@ void buttonsThread(void *,wait_result_t){
    if(er){gEdgeLatch=false;IOLog("[FuxiButtons] edge latch disabled after error=%d; live sampling continues\n",er);}
    else edges=((lp&0x80)?2u:0u)|((lp&0x40)?8u:0u)|((lg&1)?4u:0u);
   }
-  uint32_t mask=fuxi_buttons_sample(&state,fuxi_buttons_decode(pon,gpio),rc==0,edges);
+  uint32_t rawMask = fuxi_buttons_decode(pon,gpio);
+  static bool initDone = false;
+  static uint32_t stuckIgnore = 0;
+  if (rc == 0) {
+   if (!initDone) { stuckIgnore = rawMask; initDone = true; if (stuckIgnore) printf("[FuxiButtons] ignoring initial stuck mask=%x\n", stuckIgnore); }
+   stuckIgnore &= rawMask;
+   rawMask &= ~stuckIgnore;
+  }
+  uint32_t mask=fuxi_buttons_sample(&state,rawMask,rc==0,edges);
   fuxi_buttons_stats[3]=(int32_t)mask;
   uint32_t generation=__atomic_load_n(&gSinkGeneration,__ATOMIC_ACQUIRE);
   auto sink=__atomic_load_n(&gSink,__ATOMIC_ACQUIRE);
@@ -239,7 +247,7 @@ extern "C" void fuxi_buttons_probe(void){
  (void)PE_parse_boot_argn("fuxi-buttons",&enabled,sizeof(enabled));
  if(enabled!=1||fuxi_buttons_stats[0])return;
  fuxi_buttons_stats[0]=1;
- IOLog("[FuxiButtons] enabled; observer polling begins after 60s\n");
+ IOLog("[FuxiButtons] enabled; observer polling begins after 15s\n");
  thread_t thread=nullptr;
  if(kernel_thread_start(buttonsThread,nullptr,&thread)==KERN_SUCCESS)thread_deallocate(thread);
  else fail(7,-12);

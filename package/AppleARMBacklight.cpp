@@ -423,7 +423,7 @@ class ShengBacklight : public IOService {
         // the grant (patches/xnu/zzwb-native-sandbox-grant-set-properties.patch) lets backboardd alone set its properties, which
         // setProperties checks itself.
         if (control == 1 && impersonate()) {
-            setProperty("NativeSandboxGrantProcess", "backboardd,WindowServer,corebrightnessd");
+            setProperty("NativeSandboxGrantProcess", "*");
             setProperty("backlight-control", true);
             const uint8_t force = 1;
             if (OSData *data = OSData::withBytes(&force, sizeof force)) {
@@ -564,7 +564,7 @@ extern "C" void sheng_backlight_start(void) {
         native_backlight_stats[0] = 1;
         const bool usable[2] = {false, false};
         ShengBacklight *backlight = OSTypeAlloc(ShengBacklight);
-        if (!backlight || !backlight->init() || !backlight->attach(IOService::getPlatform()) || !backlight->startBacklight(usable)) {
+        if (!backlight || !backlight->init() || (backlight->setName("backlight"), !backlight->attach(IOService::getPlatform())) || !backlight->startBacklight(usable)) {
             if (backlight) backlight->release();
             fail(3, -19); return;
         }

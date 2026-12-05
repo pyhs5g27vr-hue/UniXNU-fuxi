@@ -84,9 +84,9 @@ bool prepareSleepClock(){
   int apid=-1;
   for(uint32_t i=0;i<count;++i){uint32_t m=core.va[(BR_APID_MAP+4*i)/4];
    if(m && ((m>>8)&0xfff)==0xba && (cnfg.va[i]&7)==0)apid=(int)i;}
-  if(apid<0){IOLog("[FuxiWifi] sleep-clock GPIO3 not owned by EE0; refusing write\n");goto done;}
+  if(apid<0){printf("[FuxiWifi] sleep-clock GPIO3 not owned by EE0; refusing write\n");goto done;}
   uint8_t sub=0;fuxi_spmi_lock();int rc=br_read8(obs.va,&arb,apid,5,&sub);fuxi_spmi_unlock();
-  if(rc||sub<0x10||sub>0x13){IOLog("[FuxiWifi] sleep-clock subtype=%x rc=%d unsupported\n",(unsigned)sub,rc);goto done;}
+  if(rc||sub<0x10||sub>0x13){printf("[FuxiWifi] sleep-clock subtype=%x rc=%d unsupported\n",(unsigned)sub,rc);goto done;}
   struct ClockSession {volatile uint32_t *obs,*chn;int apid;};ClockSession session={obs.va,chn.va,apid};
   FuxiWifiClockIo io={&session,
    [](void *p,uint8_t reg,uint8_t *value,uint32_t *status)->int{
@@ -100,12 +100,12 @@ bool prepareSleepClock(){
     ch[BR_CMD/4]=br_cmd(BR_OP_EXT_WRITEL,reg,0);__asm__ volatile("dsb sy":::"memory");
     int rc=br_wait(ch);*status=ch[BR_STATUS/4];return rc;},
    [](void *,uint8_t reg,uint8_t before,uint8_t wanted,uint8_t after,unsigned attempt,int wr,int rr,uint32_t ws,uint32_t rs){
-    IOLog("[FuxiWifi] sleep-clock reg=%x before=%x want=%x after=%x attempt=%u writeRc=%d readRc=%d writeStatus=%x readStatus=%x\n",
+    printf("[FuxiWifi] sleep-clock reg=%x before=%x want=%x after=%x attempt=%u writeRc=%d readRc=%d writeStatus=%x readStatus=%x\n",
       reg,before,wanted,after,attempt,wr,rr,ws,rs);},
    [](void *){IODelay(20);}};
   // The button poller shares the arbiter (225921: its read failed in the same window as this write); hold the SPMI lock for the session.
   fuxi_spmi_lock();rc=fuxi_wifi_sleep_clock(&io);fuxi_spmi_unlock();
-  ok=rc>=0;IOLog("[FuxiWifi] sleep-clock apid=%d subtype=%x verified=%u rc=%d\n",apid,(unsigned)sub,ok?1u:0u,rc);
+  ok=rc>=0;printf("[FuxiWifi] sleep-clock apid=%d subtype=%x verified=%u rc=%d\n",apid,(unsigned)sub,ok?1u:0u,rc);
 
  }
  done:release(chn);release(obs);release(cnfg);release(core);return ok;
@@ -121,11 +121,11 @@ int powerRails(){
  if(!mapWindow(dw,0x81c60000,kDbBytes))return -1;
  for(unsigned i=0;i<kDbBytes;i+=4){uint32_t x=dw.va[i/4];memcpy(db+i,&x,4);}release(dw);
  QcomRpmhResource rails[6];
- for(unsigned i=0;i<6;++i)if(qcom_cmd_db_find(db,kDbBytes,kRails[i].name,&rails[i])){IOLog("[FuxiWifi] missing cmd-db rail %s\n",kRails[i].name);return -2;}
+ for(unsigned i=0;i<6;++i)if(qcom_cmd_db_find(db,kDbBytes,kRails[i].name,&rails[i])){printf("[FuxiWifi] missing cmd-db rail %s\n",kRails[i].name);return -2;}
  if(!mapWindow(rw,0x17a20000,0x10000))return -3;
  volatile uint32_t *r=rw.va;const QcomRscLayout l=qcom_rsc_layout(r[0]);const unsigned tcs=0;const unsigned base=0xd00;
  // TCS2 is used by touch. Refuse an already triggered/enabled TCS0 rather than overwrite it.
- if((r[(base+l.control)/4]&(1u<<24))||r[(base+l.cmd_enable)/4]){IOLog("[FuxiWifi] RPMh TCS0 busy; abort\n");release(rw);return -4;}
+ if((r[(base+l.control)/4]&(1u<<24))||r[(base+l.cmd_enable)/4]){printf("[FuxiWifi] RPMh TCS0 busy; abort\n");release(rw);return -4;}
  const uint32_t irqEnable=r[base/4];r[base/4]=irqEnable|1u;
  auto send=[&](uint32_t addr,uint32_t value){
   QcomRpmhWrite w[16];unsigned n=qcom_rpmh_active_request(&l,tcs,&addr,&value,1,w,16);
@@ -133,14 +133,14 @@ int powerRails(){
   for(unsigned i=0;i<n;++i)r[(base+w[i].offset)/4]=w[i].value;
   __asm__ volatile("dsb sy":::"memory");
   unsigned tries=0;for(;tries<1000;++tries){if(r[(base+l.irq_status)/4]&1u)break;IODelay(10);}
-  if(tries==1000){IOLog("[FuxiWifi] RPMh timeout addr=%x value=%u status=%x\n",addr,value,r[(base+l.status)/4]);return false;}
+  if(tries==1000){printf("[FuxiWifi] RPMh timeout addr=%x value=%u status=%x\n",addr,value,r[(base+l.status)/4]);return false;}
   n=qcom_rpmh_finish(&l,tcs,w,16);for(unsigned i=0;i<n;++i)r[(base+w[i].offset)/4]=w[i].value;
   return true;
  };
  int rc=0;
  for(unsigned i=0;i<6 && !rc;++i){
   bool ok=send(rails[i].address+8,7)&&send(rails[i].address,kRails[i].mv)&&send(rails[i].address+4,1);
-  IOLog("[FuxiWifi] rail %s address=%x mv=%u completed=%u\n",kRails[i].name,rails[i].address,kRails[i].mv,ok?1u:0u);
+  printf("[FuxiWifi] rail %s address=%x mv=%u completed=%u\n",kRails[i].name,rails[i].address,kRails[i].mv,ok?1u:0u);
   if(!ok)rc=-5;
  }
  // Keep the IRQ enabled if a timed-out TCS is still in flight; never clear another owner's completion.
@@ -150,7 +150,7 @@ int powerRails(){
 void bringUp(Window &gcc, Window &tlmm) {
     volatile uint32_t *g = gcc.va, *t = tlmm.va;
     // As sheng's pmicPrepare: the result is recorded, not a gate (221653/224516 trained the link after the same pin setup).
-    if(!prepareSleepClock())IOLog("[FuxiWifi] sleep-clock not verified; continuing with the rails\n");
+    if(!prepareSleepClock())printf("[FuxiWifi] sleep-clock not verified; continuing with the rails\n");
     const int rails = powerRails();
     IOSleep(20);
 
@@ -292,7 +292,7 @@ void bringUp(Window &gcc, Window &tlmm) {
         for (unsigned i = 0; i < 5 && !(a[0x04 / 4] & (1u << 31)); ++i) IODelay(10);
         native_wifi_stats[15] = config.va[0];
         native_wifi_stats[0] = 17;
-        IOLog("[FuxiWifi] endpoint vendor/device=%08x\n",native_wifi_stats[15]);
+        printf("[FuxiWifi] endpoint vendor/device=%08x\n",native_wifi_stats[15]);
         unsigned level=5;PE_parse_boot_argn("fuxi-wifi",&level,sizeof level);
         if(level==3||level==5)fuxi_wifi_mhi_start(a,config.va,d,parf.va,true);   // 5: Ath12kWifi module (FuxiWifiNw.cpp)
     } else native_wifi_stats[0] = -17;
@@ -301,12 +301,12 @@ void bringUp(Window &gcc, Window &tlmm) {
 
 
 void wifiLinkThread(void *,wait_result_t){
- thread_set_thread_name(current_thread(),"fuxi-wifi-link");IOSleep(65000);
- IOLog("[FuxiWifi] stage2 begin RC0 power/clock/PHY/link; chip ID will be verified before firmware/DMA\n");
+ thread_set_thread_name(current_thread(),"fuxi-wifi-link");IOSleep(15000);
+ printf("[FuxiWifi] stage2 begin RC0 power/clock/PHY/link; chip ID will be verified before firmware/DMA\n");
  Window gcc={},tlmm={};
- if(!mapWindow(gcc,kGcc,0x80000)||!mapWindow(tlmm,kTlmm,0x60000)){release(gcc);release(tlmm);IOLog("[FuxiWifi] stage2 map failed\n");return;}
+ if(!mapWindow(gcc,kGcc,0x80000)||!mapWindow(tlmm,kTlmm,0x60000)){release(gcc);release(tlmm);printf("[FuxiWifi] stage2 map failed\n");return;}
  bringUp(gcc,tlmm);
- IOLog("[FuxiWifi] stage2 result=%d rails=%x powerClocks=%x phy=%x ltssm=%x/%x endpoint=%x linkMs=%u\n",(int)native_wifi_stats[0],native_wifi_stats[20],native_wifi_stats[11],native_wifi_stats[12],native_wifi_stats[13],native_wifi_stats[14],native_wifi_stats[15],native_wifi_stats[16]);
+ printf("[FuxiWifi] stage2 result=%d rails=%x powerClocks=%x phy=%x ltssm=%x/%x endpoint=%x linkMs=%u\n",(int)native_wifi_stats[0],native_wifi_stats[20],native_wifi_stats[11],native_wifi_stats[12],native_wifi_stats[13],native_wifi_stats[14],native_wifi_stats[15],native_wifi_stats[16]);
  release(gcc);release(tlmm);
 }
 }
@@ -315,8 +315,8 @@ extern "C" void fuxi_wifi_link_probe(void){
  static bool started;unsigned stage=5;
  (void)PE_parse_boot_argn("fuxi-wifi",&stage,sizeof stage);
  if((stage<2||stage>5||stage==4)||started)return;started=true;
- if(stage==5){fuxi_wifi_publish_mac();IOLog("[FuxiWifi] mac-address-wifi0 published at boot\n");}
+ if(stage==5){fuxi_wifi_publish_mac();printf("[FuxiWifi] mac-address-wifi0 published at boot\n");}
  if(stage==5)fuxi_wifi_dma_reserve();
  thread_t t=nullptr;if(kernel_thread_start(wifiLinkThread,nullptr,&t)==KERN_SUCCESS)thread_deallocate(t);
- else IOLog("[FuxiWifi] stage2 worker creation failed\n");
+ else printf("[FuxiWifi] stage2 worker creation failed\n");
 }

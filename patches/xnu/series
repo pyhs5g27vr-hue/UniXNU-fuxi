@@ -17,3 +17,4 @@ fuxi-edge-matrix.patch
 fuxi-edge-prime-cpu.patch
 fuxi-jetsam-floor.patch
 fuxi-pref-peer-trace.patch
+fuxi-audio-wifi-xpc-mounts.patch

@@ -279,7 +279,8 @@ ScmResult scm(uint32_t command, uint32_t arginfo, uint64_t a, uint64_t b, uint64
             __asm__ volatile("smc #0" : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3), "+r"(x4), "+r"(x5), "+r"(x6), "+r"(x7)
                              :: "x8", "x9", "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "memory");
             result = {(int64_t)x0, x1};
-            if ((int64_t)x0 != QCOM_SCM_INTERRUPTED || ++resumes > 100000) break;
+            if ((int64_t)x0 != QCOM_SCM_INTERRUPTED || ++resumes > 5000) break;
+            if ((resumes & 63u) == 0) IOSleep(1);
             function = QCOM_SCM_INTERRUPTED;  // resume the interrupted call in its session
             session = x6;
         }
@@ -331,17 +332,24 @@ int authenticateHeader(Image &image, uint32_t pas, uint64_t base) {
     if (qcom_mdt_metadata(&image.mdt, fileRead, image.file, va, bytes)) return -5;
     cleanToPoc(va, bytes);
     const uint64_t phys = image.meta->getPhysicalSegment(0, nullptr, kIOMemoryMapperNone);
+    const uint64_t span = qcom_mdt_span(&image.mdt);
+    printf("fuxi adsp auth: pas=%u bytes=%llu phys=%#llx base=%#llx span=%#llx reloc=%d\n", pas, (unsigned long long)bytes, (unsigned long long)phys, (unsigned long long)base, (unsigned long long)span, (int)image.mdt.relocatable);
     if (!scmOk(scm(QCOM_SCM_PAS_INIT_IMAGE, qcom_scm_args(2, QCOM_SCM_VAL, QCOM_SCM_RW, 0), pas, phys, 0))) return -1;
+    printf("fuxi adsp auth: pas=%u init_image OK\n", pas);
     if (image.mdt.relocatable &&
-        !scmOk(scm(QCOM_SCM_PAS_MEM_SETUP, qcom_scm_args(3, 0, 0, 0), pas, base, qcom_mdt_span(&image.mdt))))
+        !scmOk(scm(QCOM_SCM_PAS_MEM_SETUP, qcom_scm_args(3, 0, 0, 0), pas, base, span)))
         return -2;
+    printf("fuxi adsp auth: pas=%u mem_setup OK\n", pas);
     return 0;
 }
 int loadSegments(Image &image, uint64_t base, uint64_t size) {
+    printf("fuxi adsp load: base=%#llx size=%#llx segs=%u\n", (unsigned long long)base, (unsigned long long)size, image.mdt.count);
     Window region = {};
     if (!mapWindow(region, base, size, kIOMapWriteCombineCache)) return -12;
-    constexpr size_t kChunk = 256 * 1024;
-    uint8_t *bounce = static_cast<uint8_t *>(IOMallocData(kChunk));
+    constexpr size_t kChunk = 16 * 1024;  // single 16 KiB physically contiguous page for ShengUfs DMA safety
+    IOBufferMemoryDescriptor *bdesc = IOBufferMemoryDescriptor::inTaskWithPhysicalMask(
+        kernel_task, (IOOptionBits)kIODirectionInOut | (IOOptionBits)kIOMemoryPhysicallyContiguous, kChunk, 0xfffffffffffff000ull);
+    uint8_t *bounce = (bdesc && bdesc->prepare() == kIOReturnSuccess) ? static_cast<uint8_t *>(bdesc->getBytesNoCopy()) : nullptr;
     int rc = bounce ? 0 : -12;
     for (unsigned i = 0; !rc && i < image.mdt.count; ++i) {
         const QcomMdtSegment &s = image.mdt.segment[i];
@@ -356,10 +364,13 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
             done += n;
         }
         if (!rc && s.memory_size > s.file_size) bzero(to + s.file_size, (size_t)(s.memory_size - s.file_size));
+        if ((i & 7u) == 0 || i + 1 == image.mdt.count)
+            printf("fuxi adsp load: seg %u/%u rc=%d\n", i + 1, image.mdt.count, rc);
     }
     __asm__ volatile("dsb sy" ::: "memory");
-    if (bounce) IOFreeData(bounce, kChunk);
+    if (bdesc) {bdesc->complete(); bdesc->release();}
     unmap(region);
+    printf("fuxi adsp load: done rc=%d\n", rc);
     return rc;
 }
 

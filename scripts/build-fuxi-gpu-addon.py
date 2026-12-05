@@ -10,7 +10,9 @@ import json
 import os
 import subprocess
 import sys
+import struct
 import tempfile
+import zlib
 from pathlib import Path
 
 
@@ -276,6 +278,41 @@ def main():
             env=dict(os.environ, ADRENO_PLUGIN_DIR=str(plugin)),
             check=True,
         )
+
+        # Build ShengAudio.driver (arm64e-apple-ios27.0) and append audio/ShengAudio.driver/* into NGPUADD2
+        # BEFORE addon_hashes() runs so its CDHash is automatically included in owner-trust.bundle.
+        audio_hal_script = Path(__file__).resolve().parent / 'build-sheng-audio-hal.py'
+        if audio_hal_script.is_file():
+            audio_out = work / 'audio-hal'
+            subprocess.run([sys.executable, str(audio_hal_script), str(audio_out), 'arm64e-apple-ios27.0'], check=True)
+            driver_dir = audio_out / 'ShengAudio.driver'
+            cur = bytearray(candidate_addon.read_bytes())
+            if cur[:8] != b'NGPUADD2':
+                raise SystemExit('Unexpected gpuaddon magic before appending ShengAudio.driver')
+            cur_count, cur_res, cur_total = struct.unpack_from('<IIQ', cur, 8)
+            if cur_total != len(cur):
+                raise SystemExit(f'NGPUADD2 length mismatch: {cur_total} != {len(cur)}')
+            added = 0
+            for fp in sorted(driver_dir.rglob('*')):
+                if not fp.is_file():
+                    continue
+                rel = 'audio/ShengAudio.driver/' + fp.relative_to(driver_dir).as_posix()
+                raw = fp.read_bytes()
+                packed = zlib.compress(raw, 6)
+                mode = 0o755 if fp.name == 'ShengAudio' else 0o644
+                name_b = rel.encode('utf-8')
+                rec = bytearray()
+                rec.extend(struct.pack('<IIQQ', len(name_b), mode, len(raw), len(packed)))
+                rec.extend(name_b)
+                rec.extend(b'\x00' * ((-len(name_b)) & 7))
+                rec.extend(packed)
+                rec.extend(b'\x00' * ((-len(packed)) & 7))
+                cur.extend(rec)
+                added += 1
+            struct.pack_into('<IIQ', cur, 8, cur_count + added, cur_res, len(cur))
+            candidate_addon.write_bytes(cur)
+            print(f'PASS: appended ShengAudio.driver ({added} files) into NGPUADD2 ({len(cur)} bytes)')
+
         hashes = mod.addon_hashes(candidate_addon, work / 'addon')
         if not hashes:
             raise SystemExit('No verified executable CDHashes extracted from GPU addon')
