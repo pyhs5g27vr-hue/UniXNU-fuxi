@@ -17,4 +17,3 @@ volatile uint64_t armcpu_sgi_unexpected = 0;
 volatile uint32_t armcpu_sgi_unexpected_id = 0;
 volatile uint32_t armcpu_sgi_unexpected_core = 0;
 volatile uint32_t armcpu_sgi_unexpected_mask = 0;
-bool sheng_buttons_press(uint32_t mask, uint32_t ms) {(void)mask; (void)ms; return false;}
