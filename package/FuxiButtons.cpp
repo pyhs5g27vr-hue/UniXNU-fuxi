@@ -111,7 +111,7 @@ bool offsetFile(bool write,int64_t *offset){
  if(!ok)IOLog("fuxi rtc: offset file %s error %d\n",write?"write":"read",error);
  return ok;
 }
-void readRtc(uint32_t count){
+__attribute__((unused)) void readRtc(uint32_t count){
  // Observer (read) channels need no ownership: the RTC_RW APID belongs to another EE, so findApid (EE0 only) misses it.
  int apid=-1;
  for(uint32_t i=0;i<count;++i){
