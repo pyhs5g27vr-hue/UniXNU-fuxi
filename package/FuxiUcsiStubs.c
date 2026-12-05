@@ -12,8 +12,9 @@ bool qcom_ucsi_polling(void) {return false;}
 uint32_t qcom_ucsi_request_data_host(uint8_t *out) {(void)out; return 0;}
 int qcom_ucsi_data_host(void) {return 0;}
 bool qcom_ucsi_connection(uint32_t *a, uint32_t *b) {if (a) *a = 0; if (b) *b = 0; return false;}
-__attribute__((weak)) void fuxi_modem_ipcc(uint32_t id) {(void)id;}
-__attribute__((weak)) volatile uint64_t armcpu_sgi_unexpected = 0;
-__attribute__((weak)) volatile uint32_t armcpu_sgi_unexpected_id = 0;
-__attribute__((weak)) volatile uint32_t armcpu_sgi_unexpected_core = 0;
-__attribute__((weak)) volatile uint32_t armcpu_sgi_unexpected_mask = 0;
+void fuxi_modem_ipcc(uint32_t id) {(void)id;}
+volatile uint64_t armcpu_sgi_unexpected = 0;
+volatile uint32_t armcpu_sgi_unexpected_id = 0;
+volatile uint32_t armcpu_sgi_unexpected_core = 0;
+volatile uint32_t armcpu_sgi_unexpected_mask = 0;
+bool sheng_buttons_press(uint32_t mask, uint32_t ms) {(void)mask; (void)ms; return false;}

@@ -45,8 +45,8 @@ extern kmod_info_t g_kernel_kmod_info;
 extern "C" void native_audio_service_static_init(void) __asm__("__GLOBAL__sub_I_ShengAudioService.cpp");
 extern "C" void sheng_audio_service_start(void);
 
-extern "C" ShengAdspChannel *sheng_adsp_channel(const char *, uint32_t, uint32_t, int, const ShengAdspClient *, void *) __attribute__((weak_import));
-extern "C" int sheng_adsp_send(ShengAdspChannel *, const void *, uint32_t) __attribute__((weak_import));
+extern "C" ShengAdspChannel *sheng_adsp_channel(const char *, uint32_t, uint32_t, int, const ShengAdspClient *, void *);
+extern "C" int sheng_adsp_send(ShengAdspChannel *, const void *, uint32_t);
 // [0] stage (see the list above, x10 for sub-steps, 60 serving; negative: the step that failed), [1] last DSP status, [2] DSP
 // answers, [3] buffer map handle, [4] periods sent, [5] periods returned, [6] amplifiers identified (bit per amplifier),
 // [7] amplifiers with the PLL locked, [8] amplifiers reporting errors, [9] SMMU result (bit per stream, or an error code << 8),
@@ -335,7 +335,7 @@ constexpr uint64_t kLowBuffer = 0xd0000000ULL;
 }  // namespace
 extern "C" unsigned long gPhysBase, gPhysSize;                         // osfmk/arm64: the kernel's physical window
 extern "C" uint64_t kvtophys(uint64_t va);
-extern "C" int native_ram_block_gpu_addon(const uint8_t **, uint64_t *) __attribute__((weak_import));
+extern "C" int native_ram_block_gpu_addon(const uint8_t **, uint64_t *);
 namespace {
 uint64_t gAddonBytes;
 uint64_t fuxiAddonPa() {
@@ -807,7 +807,7 @@ void playTone() {
 
 // sheng-audio bit 8: an unattended check of the iOS output path. At 150 s of uptime one synthetic power button press locks the screen,
 // and SpringBoard plays its lock sound through the audio server, the plug-in and this service; [audio-service] then counts the requests.
-extern "C" bool sheng_buttons_press(uint32_t mask, uint32_t ms) __attribute__((weak_import));
+extern "C" bool sheng_buttons_press(uint32_t mask, uint32_t ms);
 void lockSoundThread(void *, wait_result_t) {
     uint64_t up = 0;
     absolutetime_to_nanoseconds(mach_absolute_time(), &up);

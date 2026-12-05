@@ -18,9 +18,9 @@ extern "C" {volatile int32_t native_battery_stats[16];}
 // for 4 minutes, then every 30 s; one row every 5 minutes regardless).
 extern "C" {extern volatile int32_t native_battery_raw[10]; extern volatile int32_t native_charger_stats[16];
             extern volatile int32_t native_charger_auth_stats[32];}
-extern "C" {extern volatile uint64_t armcpu_sgi_unexpected __attribute__((weak_import));
-            extern volatile uint32_t armcpu_sgi_unexpected_id __attribute__((weak_import)), armcpu_sgi_unexpected_core __attribute__((weak_import)),
-                                     armcpu_sgi_unexpected_mask __attribute__((weak_import));}
+extern "C" {extern volatile uint64_t armcpu_sgi_unexpected;
+            extern volatile uint32_t armcpu_sgi_unexpected_id, armcpu_sgi_unexpected_core,
+                                     armcpu_sgi_unexpected_mask;}
 #include <IOKit/IOLib.h>
 #include <kern/thread.h>
 #include <kern/clock.h>
