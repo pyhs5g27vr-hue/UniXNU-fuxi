@@ -268,7 +268,7 @@ static void fuxiDisableAodGetter(const char *cls, const char *name) {
     SEL sel = sel_registerName(name);
     Method m = c ? class_getInstanceMethod(c, sel) : NULL;
     if (!m || method_getNumberOfArguments(m) != 2) return;
-    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self) { return NO; }));
+    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self) { (void)self; return NO; }));
 }
 __attribute__((constructor)) static void fuxiBacklightMode(void) {
     if (strcmp(getprogname(), "backboardd")) return;
