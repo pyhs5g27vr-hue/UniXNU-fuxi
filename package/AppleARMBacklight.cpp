@@ -434,6 +434,7 @@ class ShengBacklight : public IOService {
         const bool impersonated = control == 1 && gAppleClass;
         publishCalibration();
         publish(level);
+        setProperty("displayOnContinuousTimestamp", (unsigned long long)mach_continuous_time(), 64);
         registerService();
         native_backlight_stats[0] = impersonated ? 4 : 3;
         printf("BLD: publishFirst control=%u impersonated=%d gAppleClass=%p\n", control, impersonated ? 1 : 0, (const void *)gAppleClass);
@@ -492,7 +493,18 @@ public:
         uint32_t goal = level;
         uint64_t milliseconds = 0;
         const char *src = nullptr;
-        if (OSNumber *nits = OSDynamicCast(OSNumber, dictionary->getObject("brightness-nits"))) {
+        if (OSNumber *pwr = OSDynamicCast(OSNumber, dictionary->getObject("fuxi-display-power"))) {
+            const bool on = pwr->unsigned32BitValue() != 0;
+            goal = on ? (level > 0 ? level : (kMaxLevel * 3 / 4)) : 0;
+            if (on) setProperty("displayOnContinuousTimestamp", (unsigned long long)mach_continuous_time(), 64);
+            src = on ? "fuxi-power-on" : "fuxi-power-off";
+        } else if (OSNumber *fslider = OSDynamicCast(OSNumber, dictionary->getObject("fuxi-slider"))) {
+            uint64_t t = fslider->unsigned32BitValue();
+            if (t > 65535) t = 65535;
+            uint64_t scaled = 1 + (t * (kMaxLevel - 1) + 32767) / 65535;
+            goal = scaled > kMaxLevel ? kMaxLevel : (uint32_t)scaled;
+            src = "fuxi-slider";
+        } else if (OSNumber *nits = OSDynamicCast(OSNumber, dictionary->getObject("brightness-nits"))) {
             goal = levelForNits((int32_t)nits->unsigned32BitValue());
             src = "brightness-nits";
         } else if (OSNumber *brightness = OSDynamicCast(OSNumber, dictionary->getObject("brightness"))) {

@@ -21,10 +21,11 @@ static inline uint32_t fuxi_buttons_sample(FuxiButtonsState *s,uint32_t raw,bool
   else if(s->count[i]<2)++s->count[i];
   // First observation asserts immediately; debounce only the release.
   // A peripheral edge latch also preserves a tap shorter than one poll.
-  if((s->stable&bit) && s->held[i]<5)++s->held[i];
+  const uint8_t minHeld = (i == 0) ? 75u : 23u;  // 150ms Power tap, 45ms Volume tap (2ms poll)
+  if((s->stable&bit) && s->held[i]<minHeld)++s->held[i];
   if(raw&bit){if(!(s->stable&bit)){s->stable|=bit;s->held[i]=0;}}
   else if(s->stable&bit){
-   if(s->count[i]>=2 && s->held[i]>=5)s->stable&=~bit;
+   if(s->count[i]>=2 && s->held[i]>=minHeld)s->stable&=~bit;
   }
  }
  return s->stable;

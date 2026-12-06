@@ -369,7 +369,15 @@ int loadSegments(Image &image, uint64_t base, uint64_t size) {
             if (!loggedFirst) { printf("fuxi adsp load: first memcpy OK\n"); loggedFirst = true; }
             done += n;
         }
-        if (!rc && s.memory_size > s.file_size) bzero(to + s.file_size, (size_t)(s.memory_size - s.file_size));
+        if (!rc && s.memory_size > s.file_size) {
+            volatile uint8_t *z = to + s.file_size;
+            size_t rem = (size_t)(s.memory_size - s.file_size);
+            while (rem && ((uintptr_t)z & 7u)) { *z++ = 0; --rem; }
+            volatile uint64_t *z64 = reinterpret_cast<volatile uint64_t *>(z);
+            while (rem >= 8) { *z64++ = 0; rem -= 8; }
+            z = reinterpret_cast<volatile uint8_t *>(z64);
+            while (rem--) *z++ = 0;
+        }
         if (i < 5 || (i & 7u) == 0 || i + 1 == image.mdt.count)
             printf("fuxi adsp load: seg %u/%u size=%llu rc=%d\n", i + 1, image.mdt.count, (unsigned long long)s.file_size, rc);
     }

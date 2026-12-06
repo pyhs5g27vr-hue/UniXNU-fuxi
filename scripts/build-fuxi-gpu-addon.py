@@ -198,7 +198,116 @@ def adapt_fuxi_plugin(source):
             streamText(*gpu, text);'''
     if source.count(old_report) != 1:
         raise SystemExit('Cannot locate the AdrenoMetal device-open failure report')
-    return source.replace(old_report, new_report, 1)
+    source = source.replace(old_report, new_report, 1)
+    # fuxi panel brightness: ADT sets vmm-present, so CoreBrightness in backboardd picks VMBLControl (mode 3)
+    # which drops every brightness request. Swizzle initBLControl: to physical mode 1, disable V57AP AOD state,
+    # and forward BrightnessSystemInternal / BLControl slider & power updates to AppleARMBacklight.
+    source += r"""
+#include <objc/runtime.h>
+#include <dlfcn.h>
+static BOOL (*fuxiOriginalInitBLControl)(id, SEL, long long);
+static BOOL fuxiInitBLControl(id self, SEL command, long long mode) {
+    return fuxiOriginalInitBLControl(self, command, mode == 3 ? 1 : mode);
+}
+static unsigned fuxiBlService;
+static int (*fuxiSetCFProp)(unsigned, void *, void *);
+static void fuxiEnsureBacklightService(void) {
+    if (fuxiBlService && fuxiSetCFProp) return;
+    static void *iokit = NULL;
+    if (!iokit) iokit = dlopen("/System/Library/Frameworks/IOKit.framework/IOKit", RTLD_NOW | RTLD_LOCAL);
+    if (!iokit) return;
+    if (!fuxiSetCFProp) fuxiSetCFProp = (int (*)(unsigned, void *, void *))dlsym(iokit, "IORegistryEntrySetCFProperty");
+    void *(*matching)(const char *) = (void *(*)(const char *))dlsym(iokit, "IOServiceMatching");
+    unsigned (*getService)(unsigned, void *) = (unsigned (*)(unsigned, void *))dlsym(iokit, "IOServiceGetMatchingService");
+    if (!fuxiSetCFProp || !matching || !getService) return;
+    unsigned svc = getService(0, matching("AppleARMBacklight"));
+    if (svc) fuxiBlService = svc;
+}
+static void fuxiSendBacklightU32(NSString *key, uint32_t value) {
+    fuxiEnsureBacklightService();
+    if (!fuxiBlService || !fuxiSetCFProp) return;
+    NSNumber *num = [NSNumber numberWithUnsignedInt:value];
+    fuxiSetCFProp(fuxiBlService, (__bridge void *)key, (__bridge void *)num);
+}
+static void fuxiObserveBrightnessProp(id keyObj, id propObj) {
+    if (![keyObj isKindOfClass:[NSString class]]) return;
+    NSString *key = (NSString *)keyObj;
+    if ([key isEqualToString:@"DisplayBrightness"] || [key isEqualToString:@"DisplayBrightness2"] ||
+        [key isEqualToString:@"DisplayBrightnessTarget"]) {
+        double level = -1.0;
+        if ([propObj isKindOfClass:[NSNumber class]]) {
+            level = [(NSNumber *)propObj doubleValue];
+        } else if ([propObj isKindOfClass:[NSDictionary class]]) {
+            NSDictionary *dict = (NSDictionary *)propObj;
+            id b = dict[@"Brightness"] ?: dict[@"DisplayBrightness"];
+            if ([b isKindOfClass:[NSNumber class]]) level = [(NSNumber *)b doubleValue];
+        }
+        if (level >= 0.0 && level <= 1.0) {
+            uint32_t scaled = (uint32_t)(level * 65535.0 + 0.5);
+            if (scaled > 65535u) scaled = 65535u;
+            fuxiSendBacklightU32(@"fuxi-slider", scaled);
+        }
+    } else if ([key isEqualToString:@"DisplayBrightnessFactor"] || [key isEqualToString:@"DisplayBrightnessFactorWithFade"]) {
+        double factor = -1.0;
+        if ([propObj isKindOfClass:[NSNumber class]]) {
+            factor = [(NSNumber *)propObj doubleValue];
+        } else if ([propObj isKindOfClass:[NSDictionary class]]) {
+            NSDictionary *dict = (NSDictionary *)propObj;
+            id f = dict[@"DisplayBrightnessFactor"] ?: dict[@"Factor"];
+            if ([f isKindOfClass:[NSNumber class]]) factor = [(NSNumber *)f doubleValue];
+        }
+        if (factor >= 0.0) fuxiSendBacklightU32(@"fuxi-display-power", factor > 0.001 ? 1u : 0u);
+    } else if ([key isEqualToString:@"DisplayMode"] || [key isEqualToString:@"DisplayPower"] || [key isEqualToString:@"DisplayState"]) {
+        if ([propObj isKindOfClass:[NSNumber class]]) {
+            fuxiSendBacklightU32(@"fuxi-display-power", [(NSNumber *)propObj longLongValue] != 0 ? 1u : 0u);
+        }
+    }
+}
+static void fuxiDisableAodGetter(const char *cls, const char *name) {
+    Class c = objc_getClass(cls);
+    SEL sel = sel_registerName(name);
+    Method m = c ? class_getInstanceMethod(c, sel) : NULL;
+    if (!m || method_getNumberOfArguments(m) != 2) return;
+    method_setImplementation(m, imp_implementationWithBlock(^BOOL(id self) { return NO; }));
+}
+__attribute__((constructor)) static void fuxiBacklightMode(void) {
+    if (strcmp(getprogname(), "backboardd")) return;
+    @autoreleasepool {
+        dlopen("/System/Library/PrivateFrameworks/CoreBrightness.framework/CoreBrightness", RTLD_NOW);
+        Class bsi = objc_getClass("BrightnessSystemInternal");
+        Method method = bsi ? class_getInstanceMethod(bsi, sel_registerName("initBLControl:")) : NULL;
+        char type[16] = "";
+        if (method) method_getArgumentType(method, 2, type, sizeof(type));
+        if (method && method_getNumberOfArguments(method) == 3 && type[0] && strchr("qQlL", type[0])) {
+            fuxiOriginalInitBLControl = (BOOL (*)(id, SEL, long long))method_setImplementation(method, (IMP)fuxiInitBLControl);
+            NSLog(@"[fuxi backlight] physical brightness control selected");
+        }
+        if (bsi) {
+            SEL s3 = sel_registerName("setProperty:forKey:client:");
+            Method m3 = class_getInstanceMethod(bsi, s3);
+            if (m3 && method_getNumberOfArguments(m3) == 5) {
+                __block BOOL (*orig)(id, SEL, id, id, id) = (BOOL (*)(id, SEL, id, id, id))method_getImplementation(m3);
+                method_setImplementation(m3, imp_implementationWithBlock(^BOOL(id self, id prop, id key, id client) {
+                    fuxiObserveBrightnessProp(key, prop);
+                    return orig(self, s3, prop, key, client);
+                }));
+            }
+            SEL s2 = sel_registerName("setProperty:forKey:");
+            Method m2 = class_getInstanceMethod(bsi, s2);
+            if (m2 && method_getNumberOfArguments(m2) == 4) {
+                __block BOOL (*orig)(id, SEL, id, id) = (BOOL (*)(id, SEL, id, id))method_getImplementation(m2);
+                method_setImplementation(m2, imp_implementationWithBlock(^BOOL(id self, id prop, id key) {
+                    fuxiObserveBrightnessProp(key, prop);
+                    return orig(self, s2, prop, key);
+                }));
+            }
+        }
+        fuxiDisableAodGetter("CBAODState", "isAODSupported");
+        fuxiDisableAodGetter("CBAODModule", "aodEnabled");
+    }
+}
+"""
+    return source
 
 
 def main():
